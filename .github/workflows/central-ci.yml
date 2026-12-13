@@ -28,6 +28,6 @@ jobs:
       contents: read
       security-events: write
     with:
-      codeql-language: python
+      codeql-language: ''
       trivy-fs-scan: true
       fail-on-critical: false
