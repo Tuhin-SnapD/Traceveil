@@ -8,9 +8,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from .identity import contains_identifier_text, exact_matches, normalize, parse_time, scalar_fields
+from . import __version__
+from .identity import IndexedRecord, contains_identifier_text, normalize, parse_time, scalar_fields
 from .models import AuditResult, Policy
-from .readers import read_csv, read_evidence
+from .readers import get_capabilities, read_csv, read_evidence_with_status
 
 logger = logging.getLogger("traceveil.engine")
 
@@ -71,15 +72,155 @@ def _field_violations(record: dict[str, Any], allowed_fields: frozenset[str], id
     return sorted(set(violations))
 
 
-def _evidence_before_audit(record: dict[str, Any], audit_at: datetime | None) -> bool:
+def _record_max_timestamp(record: dict[str, Any]) -> datetime | None:
+    latest: datetime | None = None
     for key in ("source_captured_at", "observed_at", "event_time", "updated_at", "captured_at"):
         timestamp = parse_time(record.get(key))
-        if timestamp and audit_at and timestamp > audit_at:
-            return False
-    return True
+        if timestamp and (latest is None or timestamp > latest):
+            latest = timestamp
+    return latest
 
 
-def run_audit(workspace: Path, output: Path | None = None) -> dict[str, Any]:
+def _evidence_before_audit(record: dict[str, Any], audit_at: datetime | None, precomputed: datetime | None = None) -> bool:
+    if not audit_at:
+        return True
+    latest = precomputed if precomputed is not None else _record_max_timestamp(record)
+    return latest is None or latest <= audit_at
+
+
+def _mask_identifier(value: str, kind: str) -> str:
+    text = value.strip()
+    if not text:
+        return ""
+    norm_kind = kind.casefold()
+    if norm_kind in {"subject_id", "account_id", "customer_id"}:
+        return text
+    if "@" in text:
+        local, _, domain = text.partition("@")
+        prefix = local[:1] + "***" if len(local) > 1 else "***"
+        return f"{prefix}@{domain}"
+    if len(text) <= 4:
+        return "*" * len(text)
+    if norm_kind in {"phone", "telephone", "mobile"}:
+        return f"***{text[-4:]}"
+    return f"{text[:2]}***{text[-2:]}"
+
+
+def _dedupe_strings(items: list[str]) -> list[str]:
+    seen: set[str] = set()
+    result: list[str] = []
+    for item in items:
+        if item not in seen:
+            seen.add(item)
+            result.append(item)
+    return result
+
+
+def _score_request(decision: str, findings: list[dict[str, Any]], uncertainty: list[str]) -> tuple[int, str]:
+    if decision in {"CLEAR", "NOT_APPLICABLE"}:
+        return 0, "NONE"
+    weights = {
+        "ACTIVE_RECREATION_PATH": 40,
+        "RESTORE_RISK": 40,
+        "DATA_REMAINS": 30,
+        "RETAINED_RECORD_HAS_UNALLOWED_IDENTIFIERS": 25,
+        "IDENTIFIERS_REMAIN": 20,
+    }
+    score = sum(weights.get(item.get("kind", ""), 15) for item in findings)
+    if not findings and uncertainty:
+        has_unmapped = any("No policy maps category" in msg or "State is unknown" in msg for msg in uncertainty)
+        score = 25 if has_unmapped else 15
+    score = min(100, score)
+    if score >= 75:
+        severity = "CRITICAL"
+    elif score >= 45:
+        severity = "HIGH"
+    elif score >= 20:
+        severity = "MEDIUM"
+    elif score > 0:
+        severity = "LOW"
+    else:
+        severity = "NONE"
+    return score, severity
+
+
+def _build_analytics(results: list[dict[str, Any]], policies: dict[str, Policy]) -> dict[str, Any]:
+    findings_by_kind: dict[str, int] = defaultdict(int)
+    remediation_by_action: dict[str, int] = defaultdict(int)
+    severity_counts: dict[str, int] = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "NONE": 0}
+    system_summary: dict[str, dict[str, Any]] = {}
+    category_summary: dict[str, dict[str, Any]] = {}
+    unmapped_categories: set[str] = set()
+
+    for res in results:
+        sev = res.get("severity", "NONE")
+        severity_counts[sev] = severity_counts.get(sev, 0) + 1
+        for finding in res.get("findings", []):
+            kind = finding.get("kind", "UNKNOWN")
+            findings_by_kind[kind] += 1
+            sys_id = finding.get("system_id", "unknown")
+            sys_entry = system_summary.setdefault(sys_id, {
+                "system_id": sys_id, "records": 0, "present": 0, "absent": 0, "unknown": 0,
+                "findings": 0, "active_flows": 0, "restore_risks": 0, "unmapped": 0,
+            })
+            sys_entry["findings"] += 1
+            if kind == "ACTIVE_RECREATION_PATH":
+                sys_entry["active_flows"] += 1
+            elif kind == "RESTORE_RISK":
+                sys_entry["restore_risks"] += 1
+        for step in res.get("remediation", []):
+            remediation_by_action[step.get("action", "UNKNOWN")] += 1
+        for rec in res.get("matched_records", []):
+            sys_id = rec.get("system_id", "unknown")
+            cat = rec.get("category", "unclassified")
+            state = rec.get("state", "UNKNOWN")
+            treatment = rec.get("treatment", "UNMAPPED")
+            sys_entry = system_summary.setdefault(sys_id, {
+                "system_id": sys_id, "records": 0, "present": 0, "absent": 0, "unknown": 0,
+                "findings": 0, "active_flows": 0, "restore_risks": 0, "unmapped": 0,
+            })
+            sys_entry["records"] += 1
+            if state == "PRESENT":
+                sys_entry["present"] += 1
+            elif state == "ABSENT":
+                sys_entry["absent"] += 1
+            else:
+                sys_entry["unknown"] += 1
+            if treatment == "UNMAPPED":
+                sys_entry["unmapped"] += 1
+                unmapped_categories.add(cat)
+            cat_entry = category_summary.setdefault(cat, {
+                "category": cat, "records": 0, "treatment": treatment, "present": 0, "absent": 0, "unknown": 0,
+            })
+            cat_entry["records"] += 1
+            if state == "PRESENT":
+                cat_entry["present"] += 1
+            elif state == "ABSENT":
+                cat_entry["absent"] += 1
+            else:
+                cat_entry["unknown"] += 1
+
+    return {
+        "findings_by_kind": dict(sorted(findings_by_kind.items())),
+        "remediation_by_action": dict(sorted(remediation_by_action.items())),
+        "severity_counts": severity_counts,
+        "system_summary": sorted(system_summary.values(), key=lambda row: (-row["findings"], -row["records"], row["system_id"])),
+        "category_summary": sorted(category_summary.values(), key=lambda row: (-row["records"], row["category"])),
+        "unmapped_categories": sorted(unmapped_categories),
+        "policies": [
+            {"category": p.category, "required_action": p.action, "allowed_fields": sorted(p.allowed_fields)}
+            for p in sorted(policies.values(), key=lambda item: item.category)
+        ],
+    }
+
+
+def run_audit(
+    workspace: Path,
+    output: Path | None = None,
+    *,
+    policy_overrides: dict[str, Policy] | None = None,
+    write_output: bool = True,
+) -> dict[str, Any]:
     workspace = workspace.resolve()
     requests_path = workspace / "requests.csv"
     identities_path = workspace / "identities.csv"
@@ -92,10 +233,17 @@ def run_audit(workspace: Path, output: Path | None = None) -> dict[str, Any]:
     requests = read_csv(requests_path)
     identity_rows = read_csv(identities_path)
     policies = _load_policies(policies_path)
+    if policy_overrides:
+        policies.update(policy_overrides)
     manifest = read_csv(manifest_path)
     evidence: list[dict[str, Any]] = []
+    manifest_sources: list[dict[str, Any]] = []
     for item in manifest:
-        evidence.extend(read_evidence(item, workspace))
+        records, meta = read_evidence_with_status(item, workspace)
+        evidence.extend(records)
+        manifest_sources.append(meta)
+    evidence_max_times = [_record_max_timestamp(record) for record in evidence]
+    indexed_evidence = [IndexedRecord(record) for record in evidence]
 
     identifiers_by_subject: dict[str, list[dict[str, str]]] = defaultdict(list)
     shared_identifiers: dict[str, set[str]] = defaultdict(set)
@@ -119,15 +267,28 @@ def run_audit(workspace: Path, output: Path | None = None) -> dict[str, Any]:
     for request in requests:
         request_id = request.get("request_id", "").strip()
         subject_id = request.get("subject_id", "").strip()
+        requested_at = request.get("requested_at", "").strip()
         audit_text = request.get("audit_at", "")
+        request_text = request.get("request_text", "").strip()
+        raw_authorization = request.get("authorization", "").strip()
         audit_at = parse_time(audit_text)
-        authorization = normalize(request.get("authorization"))
+        authorization = normalize(raw_authorization)
         if authorization not in {"delete", "deletion_authorized", "authorized"}:
-            results.append(AuditResult(request_id, subject_id, "NOT_APPLICABLE", audit_text, 0).to_dict())
+            results.append(AuditResult(
+                request_id, subject_id, "NOT_APPLICABLE", audit_text, 0,
+                requested_at=requested_at, request_text=request_text, authorization=raw_authorization,
+            ).to_dict())
             continue
 
         candidates: dict[str, tuple[str, str]] = {}
-        candidates[normalize(subject_id, "subject_id")] = ("subject_id", "request.subject_id")
+        resolved_identifiers: list[dict[str, str]] = []
+        if subject_id:
+            candidates[normalize(subject_id, "subject_id")] = ("subject_id", "request.subject_id")
+            resolved_identifiers.append({
+                "identifier_type": "subject_id",
+                "masked_value": _mask_identifier(subject_id, "subject_id"),
+                "source_ref": "request.subject_id",
+            })
         if subject_id in identifiers_by_subject:
             for identity in identifiers_by_subject[subject_id]:
                 start, end = parse_time(identity["valid_from"]), parse_time(identity["valid_to"])
@@ -142,18 +303,27 @@ def run_audit(workspace: Path, output: Path | None = None) -> dict[str, Any]:
                     continue
                 candidates[normalized] = (identity["type"], identity["source_ref"])
                 candidates[generic] = (identity["type"], identity["source_ref"])
+                resolved_identifiers.append({
+                    "identifier_type": identity["type"],
+                    "masked_value": _mask_identifier(identity["value"], identity["type"]),
+                    "source_ref": identity["source_ref"],
+                })
         candidate_values = set(candidates)
+        long_tokens = [token for token in candidates if len(token) >= 5]
         matched: list[dict[str, Any]] = []
         findings: list[dict[str, Any]] = []
         remediation: list[dict[str, Any]] = []
         verification: list[dict[str, Any]] = []
         uncertainty: list[str] = []
+        excluded_post_audit = 0
 
-        for record in evidence:
-            if not _evidence_before_audit(record, audit_at):
-                continue
-            matches = exact_matches(record, candidates)
+        for record, max_ts, idx_rec in zip(evidence, evidence_max_times, indexed_evidence):
+            before_audit = _evidence_before_audit(record, audit_at, max_ts)
+            matches = idx_rec.match(candidates, long_tokens)
             if not matches:
+                continue
+            if not before_audit:
+                excluded_post_audit += 1
                 continue
             resource_id = str(record.get("resource_id") or record.get("record_id") or record.get("id") or "unlabeled-resource")
             system = str(record.get("system_id") or record.get("system") or record.get("data_store") or "unknown")
@@ -227,19 +397,55 @@ def run_audit(workspace: Path, output: Path | None = None) -> dict[str, Any]:
             uncertainty.append(f"{len(shared)} identifier value(s) are shared across subjects and were excluded from matching.")
         if not matched:
             uncertainty.append("No evidence record could be linked with high-confidence identifiers; absence of matches is not proof of deletion.")
+        uncertainty = _dedupe_strings(uncertainty)
         if findings or remediation:
             decision = "ACTION_REQUIRED"
         elif uncertainty or not verification:
             decision = "INDETERMINATE"
         else:
             decision = "CLEAR"
-        results.append(AuditResult(request_id, subject_id, decision, audit_text, len(evidence), matched, findings, remediation, verification, uncertainty).to_dict())
+        risk_score, severity = _score_request(decision, findings, uncertainty)
+        systems_touched = sorted({item["system_id"] for item in matched})
+        results.append(AuditResult(
+            request_id,
+            subject_id,
+            decision,
+            audit_text,
+            len(evidence),
+            matched,
+            findings,
+            remediation,
+            verification,
+            uncertainty,
+            requested_at=requested_at,
+            request_text=request_text,
+            authorization=raw_authorization,
+            severity=severity,
+            risk_score=risk_score,
+            excluded_post_audit_count=excluded_post_audit,
+            shared_identifier_count=len(shared),
+            resolved_identifiers=resolved_identifiers,
+            systems_touched=systems_touched,
+        ).to_dict())
 
+    format_counts: dict[str, int] = defaultdict(int)
+    for src in manifest_sources:
+        format_counts[src["format"]] += 1
+    manifest_summary = {
+        "total_sources": len(manifest_sources),
+        "loaded_sources": sum(1 for src in manifest_sources if src["status"] == "ok"),
+        "warning_sources": sum(1 for src in manifest_sources if src["status"] != "ok"),
+        "total_records": len(evidence),
+        "formats": dict(sorted(format_counts.items())),
+        "capabilities": get_capabilities(),
+        "sources": manifest_sources,
+    }
     report = {
         "schema_version": "1.0",
-        "tool": {"name": "Traceveil", "version": "0.1.0"},
+        "tool": {"name": "Traceveil", "version": __version__},
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
         "workspace": workspace.name,
+        "workspace_path": str(workspace),
         "summary": {
             "requests": len(results),
             "clear": sum(row["decision"] == "CLEAR" for row in results),
@@ -247,9 +453,12 @@ def run_audit(workspace: Path, output: Path | None = None) -> dict[str, Any]:
             "not_applicable": sum(row["decision"] == "NOT_APPLICABLE" for row in results),
             "indeterminate": sum(row["decision"] == "INDETERMINATE" for row in results),
         },
+        "analytics": _build_analytics(results, policies),
+        "manifest_summary": manifest_summary,
         "results": results,
     }
-    target = output or (workspace / "traceveil-report.json")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if write_output:
+        target = output or (workspace / "traceveil-report.json")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return report

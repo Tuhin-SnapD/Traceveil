@@ -3,7 +3,9 @@ from __future__ import annotations
 import csv
 import json
 import logging
+import os
 import re
+import shutil
 import sqlite3
 from pathlib import Path
 from typing import Any, Iterable
@@ -93,18 +95,97 @@ def _read_sql(path: Path) -> list[dict[str, Any]]:
         connection.close()
 
 
-def read_evidence(manifest: dict[str, str], workspace: Path) -> list[dict[str, Any]]:
+def resolve_tesseract_cmd() -> str | None:
+    """Return the Tesseract executable path if present on PATH or standard Windows locations."""
+    found = shutil.which("tesseract")
+    if found:
+        return found
+    if os.name != "nt":
+        return None
+    roots = [
+        os.environ.get("LOCALAPPDATA", ""),
+        os.environ.get("ProgramFiles", ""),
+        os.environ.get("ProgramFiles(x86)", ""),
+    ]
+    for root in roots:
+        if not root:
+            continue
+        for suffix in ("Programs\\Tesseract-OCR\\tesseract.exe", "Tesseract-OCR\\tesseract.exe"):
+            candidate = Path(root) / suffix
+            if candidate.is_file():
+                return str(candidate)
+    return None
+
+
+def _configure_tesseract(pytesseract_module: Any) -> None:
+    """Resolve Tesseract executable from standard Windows locations when absent from PATH."""
+    current = getattr(pytesseract_module.pytesseract, "tesseract_cmd", "tesseract")
+    if current != "tesseract" or shutil.which("tesseract") is not None:
+        return
+    resolved = resolve_tesseract_cmd()
+    if resolved:
+        pytesseract_module.pytesseract.tesseract_cmd = resolved
+
+
+def get_capabilities() -> dict[str, Any]:
+    """Report optional extractor availability for PDF and OCR evidence sources."""
+    pypdf_available = False
+    pillow_available = False
+    pytesseract_available = False
+    try:
+        import pypdf  # noqa: F401
+        pypdf_available = True
+    except ImportError:
+        pass
+    try:
+        from PIL import Image  # noqa: F401
+        pillow_available = True
+    except ImportError:
+        pass
+    try:
+        import pytesseract  # noqa: F401
+        pytesseract_available = True
+    except ImportError:
+        pass
+    tesseract_path = resolve_tesseract_cmd()
+    return {
+        "pdf": pypdf_available,
+        "pillow": pillow_available,
+        "pytesseract": pytesseract_available,
+        "tesseract_path": tesseract_path,
+        "ocr": pillow_available and pytesseract_available and bool(tesseract_path),
+    }
+
+
+def read_evidence_with_status(manifest: dict[str, str], workspace: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     evidence_id = manifest["evidence_id"]
     relative_path = Path(manifest["path"])
     path = (workspace / relative_path).resolve()
     workspace_resolved = workspace.resolve()
-    if workspace_resolved not in path.parents and path != workspace_resolved:
-        logger.warning("Skipping evidence path outside workspace: %s", relative_path)
-        return []
-    if not path.is_file():
-        logger.warning("Evidence file is missing: %s", relative_path)
-        return []
     suffix = path.suffix.casefold()
+    meta: dict[str, Any] = {
+        "evidence_id": evidence_id,
+        "path": manifest["path"],
+        "system_id": manifest.get("system_id", "unknown"),
+        "captured_at": manifest.get("captured_at", ""),
+        "format": suffix.lstrip(".") or "unknown",
+        "status": "ok",
+        "record_count": 0,
+        "warning": "",
+    }
+    if workspace_resolved not in path.parents and path != workspace_resolved:
+        warning = f"Skipping evidence path outside workspace: {relative_path}"
+        logger.warning(warning)
+        meta["status"] = "outside_workspace"
+        meta["warning"] = warning
+        return [], meta
+    if not path.is_file():
+        warning = f"Evidence file is missing: {relative_path}"
+        logger.warning(warning)
+        meta["status"] = "missing"
+        meta["warning"] = warning
+        return [], meta
+
     records: list[dict[str, Any]] = []
     try:
         if suffix == ".csv":
@@ -134,19 +215,33 @@ def read_evidence(manifest: dict[str, str], workspace: Path) -> list[dict[str, A
                 text = "\n".join(page.extract_text() or "" for page in PdfReader(str(path)).pages)
                 records = [{"_text": line} for line in text.splitlines() if line.strip()]
             except Exception as exc:
-                logger.warning("PDF text extraction unavailable for %s: %s", relative_path, exc)
+                warning = f"PDF text extraction unavailable for {relative_path}: {exc}"
+                logger.warning(warning)
+                meta["status"] = "warning"
+                meta["warning"] = warning
         elif suffix in {".png", ".jpg", ".jpeg", ".tif", ".tiff"}:
             try:
                 from PIL import Image
                 import pytesseract
+
+                _configure_tesseract(pytesseract)
                 text = pytesseract.image_to_string(Image.open(path))
                 records = [{"_text": line} for line in text.splitlines() if line.strip()]
             except Exception as exc:
-                logger.warning("Image OCR unavailable for %s: %s", relative_path, exc)
+                warning = f"Image OCR unavailable for {relative_path}: {exc}"
+                logger.warning(warning)
+                meta["status"] = "warning"
+                meta["warning"] = warning
         else:
-            logger.warning("Unsupported evidence format %s: %s", suffix, relative_path)
+            warning = f"Unsupported evidence format {suffix}: {relative_path}"
+            logger.warning(warning)
+            meta["status"] = "unsupported"
+            meta["warning"] = warning
     except Exception as exc:
-        logger.warning("Could not parse evidence %s: %s", relative_path, exc)
+        warning = f"Could not parse evidence {relative_path}: {exc}"
+        logger.warning(warning)
+        meta["status"] = "error"
+        meta["warning"] = warning
     enriched = []
     for record in records:
         row = _decode_json_columns(record)
@@ -154,4 +249,10 @@ def read_evidence(manifest: dict[str, str], workspace: Path) -> list[dict[str, A
         row.setdefault("source_evidence", evidence_id)
         row.setdefault("source_captured_at", manifest.get("captured_at", ""))
         enriched.append(row)
-    return enriched
+    meta["record_count"] = len(enriched)
+    return enriched, meta
+
+
+def read_evidence(manifest: dict[str, str], workspace: Path) -> list[dict[str, Any]]:
+    records, _ = read_evidence_with_status(manifest, workspace)
+    return records

@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Traceveil — Privacy Deletion Audit Console</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M12 3L4 6.5v5.5c0 5.1 3.4 9.6 8 11 4.6-1.4 8-5.9 8-11V6.5L12 3z" />
+          <circle cx="12" cy="11.5" r="2.5" />
+          <path d="M7.5 11.5c1.2-2.2 3-3.3 4.5-3.3s3.3 1.1 4.5 3.3c-1.2 2.2-3 3.3-4.5 3.3s-3.3-1.1-4.5-3.3z" />
+        </svg>
+        <div>
+          <div class="brand-title">Traceveil <span id="appVersion" class="version-pill">v0.1.0</span></div>
+          <div class="brand-sub">Evidence-First Deletion Audit Console</div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="workspace-picker">
+          <label for="workspaceSelect" class="sr-only">Workspace</label>
+          <select id="workspaceSelect" title="Select discovered workspace"></select>
+          <input id="customWorkspaceInput" type="text" placeholder="Or enter workspace path..." aria-label="Custom workspace path" />
+          <button id="runAuditBtn" class="btn btn-primary" type="button">
+            <span class="btn-dot"></span> Run Audit
+          </button>
+        </div>
+        <div class="toolbar-actions">
+          <button id="exportJsonBtn" class="btn btn-ghost" type="button" title="Download JSON report">JSON</button>
+          <button id="exportCsvBtn" class="btn btn-ghost" type="button" title="Download CSV summary">CSV</button>
+          <button id="exportHtmlBtn" class="btn btn-ghost" type="button" title="Download standalone HTML report">HTML</button>
+          <button id="themeToggleBtn" class="btn btn-ghost" type="button" title="Toggle light/dark theme">Theme</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="status-strip">
+      <div class="status-left">
+        <span id="statusBadge" class="status-pill">Ready</span>
+        <span id="workspaceMeta" class="muted">Loading workspace...</span>
+      </div>
+      <div id="capabilityPills" class="status-right"></div>
+    </div>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="overview" role="tab" aria-selected="true">Overview</button>
+      <button class="tab" data-tab="requests" role="tab" aria-selected="false">Requests Explorer <span id="tabRequestsCount" class="tab-count">0</span></button>
+      <button class="tab" data-tab="evidence" role="tab" aria-selected="false">Evidence &amp; Manifest <span id="tabEvidenceCount" class="tab-count">0</span></button>
+      <button class="tab" data-tab="simulator" role="tab" aria-selected="false">Policy Simulator</button>
+      <button class="tab" data-tab="diagnostics" role="tab" aria-selected="false">Diagnostics &amp; Diff</button>
+    </nav>
+
+    <main class="main-content">
+      <!-- OVERVIEW TAB -->
+      <section id="tab-overview" class="tab-panel active">
+        <div id="kpiGrid" class="kpi-grid"></div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Decision &amp; Severity Distribution</h2>
+              <span id="overviewTimestamp" class="muted"></span>
+            </div>
+            <div id="distributionViz" class="viz-box"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Findings &amp; Proposed Actions</h2>
+              <span class="muted">Across all audited requests</span>
+            </div>
+            <div id="findingsBreakdown" class="breakdown-grid"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>System Risk Matrix</h2>
+            <span class="muted">Click a system to filter requests</span>
+          </div>
+          <div class="table-wrap">
+            <table id="systemMatrixTable">
+              <thead>
+                <tr>
+                  <th>System</th><th>Matched</th><th>Present</th><th>Absent</th>
+                  <th>Findings</th><th>Active Flows</th><th>Restore Risks</th><th>Unmapped</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Category &amp; Policy Coverage</h2>
+            <span id="unmappedCountBadge" class="badge badge-warn">0 unmapped</span>
+          </div>
+          <div class="table-wrap">
+            <table id="categoryCoverageTable">
+              <thead>
+                <tr><th>Category</th><th>Treatment</th><th>Records</th><th>Present</th><th>Absent</th><th>Unknown</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- REQUESTS EXPLORER TAB -->
+      <section id="tab-requests" class="tab-panel">
+        <div class="filters-bar panel">
+          <input id="reqSearch" type="search" placeholder="Search request ID, subject, text, resource, or system..." />
+          <select id="reqDecisionFilter">
+            <option value="">All Decisions</option>
+            <option value="ACTION_REQUIRED">ACTION_REQUIRED</option>
+            <option value="INDETERMINATE">INDETERMINATE</option>
+            <option value="CLEAR">CLEAR</option>
+            <option value="NOT_APPLICABLE">NOT_APPLICABLE</option>
+          </select>
+          <select id="reqSeverityFilter">
+            <option value="">All Severities</option>
+            <option value="CRITICAL">CRITICAL</option>
+            <option value="HIGH">HIGH</option>
+            <option value="MEDIUM">MEDIUM</option>
+            <option value="LOW">LOW</option>
+            <option value="NONE">NONE</option>
+          </select>
+          <select id="reqSystemFilter">
+            <option value="">All Systems</option>
+          </select>
+          <select id="reqFindingFilter">
+            <option value="">All Finding Kinds</option>
+            <option value="DATA_REMAINS">DATA_REMAINS</option>
+            <option value="ACTIVE_RECREATION_PATH">ACTIVE_RECREATION_PATH</option>
+            <option value="RESTORE_RISK">RESTORE_RISK</option>
+            <option value="IDENTIFIERS_REMAIN">IDENTIFIERS_REMAIN</option>
+            <option value="RETAINED_RECORD_HAS_UNALLOWED_IDENTIFIERS">RETAINED_RECORD_HAS_UNALLOWED_IDENTIFIERS</option>
+          </select>
+          <select id="reqSort">
+            <option value="risk_desc">Sort: Risk Score ↓</option>
+            <option value="findings_desc">Sort: Findings ↓</option>
+            <option value="id_asc">Sort: Request ID ↑</option>
+            <option value="audit_desc">Sort: Audit Time ↓</option>
+          </select>
+          <button id="clearFiltersBtn" class="btn btn-ghost" type="button">Reset</button>
+        </div>
+
+        <div class="explorer-split">
+          <div class="panel explorer-list">
+            <div class="panel-header">
+              <span id="reqResultsMeta" class="muted">Showing 0 requests</span>
+              <div class="pager">
+                <button id="prevPageBtn" class="btn btn-ghost btn-sm" type="button">Prev</button>
+                <span id="pageLabel" class="muted">1 / 1</span>
+                <button id="nextPageBtn" class="btn btn-ghost btn-sm" type="button">Next</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table id="requestsTable">
+                <thead>
+                  <tr>
+                    <th>Request</th><th>Subject</th><th>Decision</th><th>Severity</th><th>Risk</th><th>Matched</th><th>Findings</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <aside id="requestDetailPanel" class="panel explorer-detail">
+            <div class="empty-state">Select a request to inspect provenance, findings, remediation, and uncertainty.</div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- EVIDENCE & MANIFEST TAB -->
+      <section id="tab-evidence" class="tab-panel">
+        <div class="explorer-split evidence-split">
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Evidence Manifest</h2>
+              <input id="evidenceSearch" type="search" placeholder="Filter by ID, system, path, or format..." />
+            </div>
+            <div class="table-wrap">
+              <table id="manifestTable">
+                <thead>
+                  <tr><th>ID</th><th>System</th><th>Format</th><th>Records</th><th>Status</th><th>Captured At</th></tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+          <div id="evidencePreviewPanel" class="panel">
+            <div class="empty-state">Select an evidence source to preview its raw contents, OCR text, or screenshot.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- POLICY SIMULATOR TAB -->
+      <section id="tab-simulator" class="tab-panel">
+        <div class="panel">
+          <div class="panel-header">
+            <div>
+              <h2>What-If Policy Simulator</h2>
+              <p class="muted">Test category policy mappings without modifying your workspace files.</p>
+            </div>
+            <div class="sim-actions">
+              <button id="addSimRuleBtn" class="btn btn-ghost" type="button">+ Add Rule</button>
+              <button id="runSimBtn" class="btn btn-primary" type="button">Simulate Policy Impact</button>
+            </div>
+          </div>
+          <div id="simRulesContainer" class="sim-rules"></div>
+        </div>
+        <div id="simResultsPanel" class="panel" style="display:none;"></div>
+      </section>
+
+      <!-- DIAGNOSTICS & DIFF TAB -->
+      <section id="tab-diagnostics" class="tab-panel">
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Workspace Validation &amp; Health</h2>
+              <button id="revalidateBtn" class="btn btn-ghost btn-sm" type="button">Re-validate</button>
+            </div>
+            <div id="validationPanel" class="diag-body">Loading validation...</div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Report Diff Comparison</h2>
+              <span class="muted">Compare a baseline JSON report against this run</span>
+            </div>
+            <div class="diff-controls">
+              <input id="diffFileInput" type="file" accept=".json,application/json" />
+              <button id="runDiffBtn" class="btn btn-primary btn-sm" type="button">Compare Baseline</button>
+            </div>
+            <div id="diffResultsPanel" class="diag-body">
+              <div class="empty-state">Choose a baseline <code>traceveil-report.json</code> file to inspect decision and finding transitions.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Evidence Modal -->
+  <div id="evidenceModal" class="modal" hidden>
+    <div class="modal-backdrop"></div>
+    <div class="modal-card panel">
+      <div class="panel-header">
+        <h2 id="modalTitle">Evidence Preview</h2>
+        <button id="closeModalBtn" class="btn btn-ghost btn-sm" type="button">Close</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
