@@ -1,3 +1,17 @@
+---
+title: Traceveil
+emoji: 🕵️
+colorFrom: indigo
+colorTo: gray
+sdk: gradio
+sdk_version: 6.33.0
+app_file: space/app.py
+pinned: false
+license: mit
+short_description: Evidence-first audit console for data-deletion
+python_version: "3.12"
+---
+
 # Traceveil
 
 [Try the live demo in your browser](https://tuhin-snapd-traceveil.hf.space)
