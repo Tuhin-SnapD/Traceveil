@@ -1,5 +1,7 @@
 # Traceveil
 
+[Try the live demo in your browser](https://tuhin-snapd-traceveil.hf.space)
+
 **Find the data that deletion workflows miss.**
 
 Traceveil is a local, evidence-first toolkit and interactive audit console for auditing personal-data deletion across distributed systems. It links each request to trusted current and historical identifiers, evaluates supplied evidence as of a point-in-time cutoff, applies category-specific retention policies, scores residual risk, and produces reviewable reports with findings, proposed remediations, verification checks, and uncertainty notes.
