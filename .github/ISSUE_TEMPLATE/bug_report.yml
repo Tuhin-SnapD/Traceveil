@@ -1,0 +1,41 @@
+name: Bug report
+description: A wrong classification, a missed piece of evidence, or a crash
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did the audit report, and what should it have reported?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Command plus the workspace shape (column names and a redacted row, never real personal data).
+      placeholder: |
+        PYTHONPATH=src python -m traceveil audit --workspace <path>
+        requests.csv columns: request_id,subject_id,...
+        expected: HIGH risk, ACTIVE_RECREATION_PATH on crm-search
+        actual: NONE
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Identity linking
+        - Evidence readers (CSV/JSON/log/SQL)
+        - PDF or OCR extraction
+        - Cutoff filtering
+        - Policy and risk scoring
+        - Reports and exports
+        - Web console
+        - CLI
+  - type: input
+    id: version
+    attributes:
+      label: Commit or version
+      placeholder: main @ a1b2c3d

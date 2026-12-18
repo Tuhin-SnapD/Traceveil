@@ -14,6 +14,11 @@ python_version: "3.12"
 
 # Traceveil
 
+[![CI](https://github.com/Tuhin-SnapD/Traceveil/actions/workflows/central-ci.yml/badge.svg)](https://github.com/Tuhin-SnapD/Traceveil/actions/workflows/central-ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
+[![Live demo](https://img.shields.io/badge/demo-live%20on%20Hugging%20Face-yellow.svg)](https://tuhin-snapd-traceveil.hf.space)
+
 [Try the live demo in your browser](https://tuhin-snapd-traceveil.hf.space)
 
 **Find the data that deletion workflows miss.**
@@ -21,6 +26,8 @@ python_version: "3.12"
 Traceveil is a local, evidence-first toolkit and interactive audit console for auditing personal-data deletion across distributed systems. It links each request to trusted current and historical identifiers, evaluates supplied evidence as of a point-in-time cutoff, applies category-specific retention policies, scores residual risk, and produces reviewable reports with findings, proposed remediations, verification checks, and uncertainty notes.
 
 Traceveil runs locally on Python's standard library, never executes destructive actions against live systems, does not call an LLM, and never sends your evidence over the network.
+
+> **Status:** the audit engine, CLI, local web console and JSON/CSV/HTML exports are implemented and covered by end-to-end tests. PDF and OCR readers are optional extras (`pip install -e ".[pdf,ocr]"`). Known limits are in [Trust boundaries and limitations](#trust-boundaries-and-limitations).
 
 ![Traceveil Web UI Overview](docs/traceveil-ui-overview.png)
 
