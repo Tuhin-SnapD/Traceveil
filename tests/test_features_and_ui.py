@@ -68,7 +68,13 @@ class FeatureAndUiTests(unittest.TestCase):
             # Policy simulation changing customer_profile from DELETE to RETAIN with all profile fields allowed
             sim = simulate_policies(
                 workspace,
-                [{"category": "customer_profile", "required_action": "RETAIN", "allowed_fields": "subject_id;email;phone;full_name"}],
+                [
+                    {
+                        "category": "customer_profile",
+                        "required_action": "RETAIN",
+                        "allowed_fields": "subject_id;email;phone;full_name",
+                    }
+                ],
             )
             self.assertEqual(sim["baseline_summary"]["action_required"], 1)
             self.assertEqual(sim["diff"]["baseline_workspace"], "minimal")
@@ -88,24 +94,66 @@ class FeatureAndUiTests(unittest.TestCase):
             env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
 
             val_proc = subprocess.run(
-                [sys.executable, "-m", "traceveil", "validate", "--workspace", str(workspace), "--json"],
-                cwd=ROOT, env=env, capture_output=True, text=True, check=False,
+                [
+                    sys.executable,
+                    "-m",
+                    "traceveil",
+                    "validate",
+                    "--workspace",
+                    str(workspace),
+                    "--json",
+                ],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
             )
             self.assertEqual(val_proc.returncode, 0, val_proc.stderr)
             self.assertTrue(json.loads(val_proc.stdout)["valid"])
 
             csv_out = temp / "out.csv"
             csv_proc = subprocess.run(
-                [sys.executable, "-m", "traceveil", "audit", "--workspace", str(workspace), "--format", "csv", "--output", str(csv_out)],
-                cwd=ROOT, env=env, capture_output=True, text=True, check=False,
+                [
+                    sys.executable,
+                    "-m",
+                    "traceveil",
+                    "audit",
+                    "--workspace",
+                    str(workspace),
+                    "--format",
+                    "csv",
+                    "--output",
+                    str(csv_out),
+                ],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
             )
             self.assertEqual(csv_proc.returncode, 0, csv_proc.stderr)
             self.assertIn("req-1001", csv_out.read_text(encoding="utf-8"))
 
             html_out = temp / "out.html"
             html_proc = subprocess.run(
-                [sys.executable, "-m", "traceveil", "audit", "--workspace", str(workspace), "--format", "html", "--output", str(html_out)],
-                cwd=ROOT, env=env, capture_output=True, text=True, check=False,
+                [
+                    sys.executable,
+                    "-m",
+                    "traceveil",
+                    "audit",
+                    "--workspace",
+                    str(workspace),
+                    "--format",
+                    "html",
+                    "--output",
+                    str(html_out),
+                ],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
             )
             self.assertEqual(html_proc.returncode, 0, html_proc.stderr)
             self.assertIn("<html", html_out.read_text(encoding="utf-8"))
@@ -113,13 +161,39 @@ class FeatureAndUiTests(unittest.TestCase):
             r1 = temp / "r1.json"
             r2 = temp / "r2.json"
             subprocess.run(
-                [sys.executable, "-m", "traceveil", "audit", "--workspace", str(workspace), "--output", str(r1)],
-                cwd=ROOT, env=env, capture_output=True, text=True, check=True,
+                [
+                    sys.executable,
+                    "-m",
+                    "traceveil",
+                    "audit",
+                    "--workspace",
+                    str(workspace),
+                    "--output",
+                    str(r1),
+                ],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=True,
             )
             shutil.copy2(r1, r2)
             diff_proc = subprocess.run(
-                [sys.executable, "-m", "traceveil", "diff", "--baseline", str(r1), "--current", str(r2)],
-                cwd=ROOT, env=env, capture_output=True, text=True, check=False,
+                [
+                    sys.executable,
+                    "-m",
+                    "traceveil",
+                    "diff",
+                    "--baseline",
+                    str(r1),
+                    "--current",
+                    str(r2),
+                ],
+                cwd=ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
             )
             self.assertEqual(diff_proc.returncode, 0, diff_proc.stderr)
             self.assertIn("Changed requests: 0", diff_proc.stdout)
@@ -136,10 +210,14 @@ class FeatureAndUiTests(unittest.TestCase):
                 html_body = urllib.request.urlopen(f"{base}/").read().decode("utf-8")
                 self.assertIn("Traceveil", html_body)
 
-                health = json.loads(urllib.request.urlopen(f"{base}/api/health").read().decode("utf-8"))
+                health = json.loads(
+                    urllib.request.urlopen(f"{base}/api/health").read().decode("utf-8")
+                )
                 self.assertEqual(health["status"], "ok")
 
-                audit = json.loads(urllib.request.urlopen(f"{base}/api/audit").read().decode("utf-8"))
+                audit = json.loads(
+                    urllib.request.urlopen(f"{base}/api/audit").read().decode("utf-8")
+                )
                 self.assertEqual(audit["report"]["summary"]["requests"], 2)
 
                 preview_url = f"{base}/api/evidence/preview?workspace={urllib.parse.quote(str(workspace))}&evidence_id=snapshot-2026-03-04"
@@ -150,10 +228,18 @@ class FeatureAndUiTests(unittest.TestCase):
                 # Simulate policy over POST
                 sim_req = urllib.request.Request(
                     f"{base}/api/policy/simulate",
-                    data=json.dumps({
-                        "workspace": str(workspace),
-                        "rules": [{"category": "customer_profile", "required_action": "RETAIN", "allowed_fields": "subject_id"}],
-                    }).encode("utf-8"),
+                    data=json.dumps(
+                        {
+                            "workspace": str(workspace),
+                            "rules": [
+                                {
+                                    "category": "customer_profile",
+                                    "required_action": "RETAIN",
+                                    "allowed_fields": "subject_id",
+                                }
+                            ],
+                        }
+                    ).encode("utf-8"),
                     headers={"Content-Type": "application/json"},
                     method="POST",
                 )

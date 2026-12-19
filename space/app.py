@@ -117,7 +117,9 @@ class DemoSandbox(_BASE_HANDLER):
     def _resolve_workspace(self, raw_path):  # type: ignore[override]
         resolved = super()._resolve_workspace(raw_path)
         if resolved != REPO and REPO not in resolved.parents:
-            raise ValueError("This hosted demo only audits workspaces inside the bundled repository.")
+            raise ValueError(
+                "This hosted demo only audits workspaces inside the bundled repository."
+            )
         return resolved
 
 

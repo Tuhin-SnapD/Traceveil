@@ -13,19 +13,39 @@ from .server import create_server
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="traceveil", description="Evidence-first privacy deletion auditing")
+    parser = argparse.ArgumentParser(
+        prog="traceveil", description="Evidence-first privacy deletion auditing"
+    )
     parser.add_argument("--version", action="version", version=f"Traceveil {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     audit = subparsers.add_parser("audit", help="audit every request in a workspace")
-    audit.add_argument("--workspace", type=Path, required=True, help="directory containing the four CSV inputs and evidence files")
-    audit.add_argument("--output", type=Path, help="report path (default: <workspace>/traceveil-report.<format>)")
-    audit.add_argument("--format", choices=("json", "csv", "html"), default="json", help="output format (default: json)")
+    audit.add_argument(
+        "--workspace",
+        type=Path,
+        required=True,
+        help="directory containing the four CSV inputs and evidence files",
+    )
+    audit.add_argument(
+        "--output", type=Path, help="report path (default: <workspace>/traceveil-report.<format>)"
+    )
+    audit.add_argument(
+        "--format",
+        choices=("json", "csv", "html"),
+        default="json",
+        help="output format (default: json)",
+    )
     audit.add_argument("--verbose", action="store_true", help="show evidence extraction warnings")
 
-    validate = subparsers.add_parser("validate", help="validate workspace inputs and optional extractor readiness")
-    validate.add_argument("--workspace", type=Path, required=True, help="workspace directory to validate")
-    validate.add_argument("--json", action="store_true", dest="as_json", help="emit validation output as JSON")
+    validate = subparsers.add_parser(
+        "validate", help="validate workspace inputs and optional extractor readiness"
+    )
+    validate.add_argument(
+        "--workspace", type=Path, required=True, help="workspace directory to validate"
+    )
+    validate.add_argument(
+        "--json", action="store_true", dest="as_json", help="emit validation output as JSON"
+    )
 
     diff = subparsers.add_parser("diff", help="compare two Traceveil JSON reports")
     diff.add_argument("--baseline", type=Path, required=True, help="baseline JSON report path")
@@ -33,7 +53,9 @@ def build_parser() -> argparse.ArgumentParser:
     diff.add_argument("--output", type=Path, help="optional path to write the diff JSON")
 
     ui = subparsers.add_parser("ui", help="launch the local Traceveil Web UI console")
-    ui.add_argument("--workspace", type=Path, help="initial workspace directory to audit and display")
+    ui.add_argument(
+        "--workspace", type=Path, help="initial workspace directory to audit and display"
+    )
     ui.add_argument("--report", type=Path, help="existing JSON report to load on startup")
     ui.add_argument("--host", default="127.0.0.1", help="bind host (default: 127.0.0.1)")
     ui.add_argument("--port", type=int, default=8765, help="bind port (default: 8765)")
@@ -45,7 +67,10 @@ def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
     verbose = getattr(args, "verbose", False)
-    logging.basicConfig(level=logging.INFO if verbose else logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(
+        level=logging.INFO if verbose else logging.WARNING,
+        format="%(levelname)s %(name)s: %(message)s",
+    )
 
     if args.command == "audit":
         try:
@@ -87,7 +112,9 @@ def main() -> int:
         result = diff_reports(baseline, current)
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)
-            args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            args.output.write_text(
+                json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+            )
         print(f"Changed requests: {result['changed_count']}")
         print(json.dumps(result["summary_delta"], indent=2))
         return 0

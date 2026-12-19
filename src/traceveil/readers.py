@@ -23,7 +23,15 @@ def _json_records(value: Any, context: dict[str, Any] | None = None) -> Iterable
     context = context or {}
     if isinstance(value, dict):
         inherited = dict(context)
-        for key in ("system", "system_id", "data_store", "category", "data_category", "captured_at", "observed_at"):
+        for key in (
+            "system",
+            "system_id",
+            "data_store",
+            "category",
+            "data_category",
+            "captured_at",
+            "observed_at",
+        ):
             if key in value:
                 inherited[key] = value[key]
         if value.get("resource_id") or value.get("id"):
@@ -85,7 +93,7 @@ def _read_sql(path: Path) -> list[dict[str, Any]]:
         output: list[dict[str, Any]] = []
         tables = connection.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         for (table,) in tables:
-            cursor = connection.execute(f'SELECT * FROM "{table.replace(chr(34), chr(34)*2)}"')
+            cursor = connection.execute(f'SELECT * FROM "{table.replace(chr(34), chr(34) * 2)}"')
             names = [column[0] for column in cursor.description or ()]
             for row in cursor:
                 record = _decode_json_columns(dict(zip(names, row)))
@@ -135,16 +143,19 @@ def get_capabilities() -> dict[str, Any]:
     pytesseract_available = False
     try:
         import pypdf  # noqa: F401
+
         pypdf_available = True
     except ImportError:
         pass
     try:
         from PIL import Image  # noqa: F401
+
         pillow_available = True
     except ImportError:
         pass
     try:
         import pytesseract  # noqa: F401
+
         pytesseract_available = True
     except ImportError:
         pass
@@ -158,7 +169,9 @@ def get_capabilities() -> dict[str, Any]:
     }
 
 
-def read_evidence_with_status(manifest: dict[str, str], workspace: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def read_evidence_with_status(
+    manifest: dict[str, str], workspace: Path
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     evidence_id = manifest["evidence_id"]
     relative_path = Path(manifest["path"])
     path = (workspace / relative_path).resolve()
@@ -213,6 +226,7 @@ def read_evidence_with_status(manifest: dict[str, str], workspace: Path) -> tupl
         elif suffix == ".pdf":
             try:
                 from pypdf import PdfReader
+
                 text = "\n".join(page.extract_text() or "" for page in PdfReader(str(path)).pages)
                 records = [{"_text": line} for line in text.splitlines() if line.strip()]
             except Exception as exc:

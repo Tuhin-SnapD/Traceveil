@@ -41,7 +41,11 @@ def discover_workspaces(search_root: Path) -> list[dict[str, str]]:
         if (base / "requests.csv").is_file() and (base / "manifest.csv").is_file():
             candidates.append(base)
         for child in sorted(base.iterdir()):
-            if child.is_dir() and (child / "requests.csv").is_file() and (child / "manifest.csv").is_file():
+            if (
+                child.is_dir()
+                and (child / "requests.csv").is_file()
+                and (child / "manifest.csv").is_file()
+            ):
                 candidates.append(child)
     seen: set[Path] = set()
     workspaces: list[dict[str, str]] = []
@@ -116,7 +120,9 @@ def _make_handler(state: AuditServerState) -> type[BaseHTTPRequestHandler]:
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
 
-        def _send_bytes(self, status: int, content_type: str, data: bytes, filename: str | None = None) -> None:
+        def _send_bytes(
+            self, status: int, content_type: str, data: bytes, filename: str | None = None
+        ) -> None:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
@@ -173,14 +179,17 @@ def _make_handler(state: AuditServerState) -> type[BaseHTTPRequestHandler]:
                     with state.lock:
                         ws = str(state.workspace) if state.workspace else ""
                         duration = state.last_duration_ms
-                    self._send_json(HTTPStatus.OK, {
-                        "status": "ok",
-                        "tool": "Traceveil",
-                        "version": __version__,
-                        "workspace": ws,
-                        "last_duration_ms": duration,
-                        "capabilities": get_capabilities(),
-                    })
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
+                            "status": "ok",
+                            "tool": "Traceveil",
+                            "version": __version__,
+                            "workspace": ws,
+                            "last_duration_ms": duration,
+                            "capabilities": get_capabilities(),
+                        },
+                    )
                     return
 
                 if path == "/api/workspaces":
@@ -210,16 +219,27 @@ def _make_handler(state: AuditServerState) -> type[BaseHTTPRequestHandler]:
                     if not manifest_path.is_file():
                         self._send_json(HTTPStatus.NOT_FOUND, {"error": "manifest.csv not found"})
                         return
-                    entry = next((r for r in read_csv(manifest_path) if r.get("evidence_id") == evidence_id), None)
+                    entry = next(
+                        (r for r in read_csv(manifest_path) if r.get("evidence_id") == evidence_id),
+                        None,
+                    )
                     if not entry:
-                        self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown evidence_id: {evidence_id}"})
+                        self._send_json(
+                            HTTPStatus.NOT_FOUND, {"error": f"Unknown evidence_id: {evidence_id}"}
+                        )
                         return
                     target = (ws / entry["path"]).resolve()
                     if ws not in target.parents and target != ws:
-                        self._send_json(HTTPStatus.FORBIDDEN, {"error": "Evidence path escapes workspace boundary."})
+                        self._send_json(
+                            HTTPStatus.FORBIDDEN,
+                            {"error": "Evidence path escapes workspace boundary."},
+                        )
                         return
                     if not target.is_file():
-                        self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Evidence file missing: {entry['path']}"})
+                        self._send_json(
+                            HTTPStatus.NOT_FOUND,
+                            {"error": f"Evidence file missing: {entry['path']}"},
+                        )
                         return
                     suffix = target.suffix.casefold()
                     if raw_mode and suffix in IMAGE_SUFFIXES:
@@ -239,69 +259,98 @@ def _make_handler(state: AuditServerState) -> type[BaseHTTPRequestHandler]:
                             ocr_text = pytesseract.image_to_string(Image.open(target))
                         except Exception as exc:
                             ocr_error = str(exc)
-                        self._send_json(HTTPStatus.OK, {
-                            "evidence_id": evidence_id,
-                            "path": entry["path"],
-                            "system_id": entry.get("system_id", ""),
-                            "captured_at": entry.get("captured_at", ""),
-                            "kind": "image",
-                            "image_url": f"/api/evidence/preview?workspace={quote(str(ws))}&evidence_id={quote(evidence_id)}&raw=1",
-                            "ocr_text": ocr_text,
-                            "ocr_error": ocr_error,
-                            "size_bytes": target.stat().st_size,
-                        })
+                        self._send_json(
+                            HTTPStatus.OK,
+                            {
+                                "evidence_id": evidence_id,
+                                "path": entry["path"],
+                                "system_id": entry.get("system_id", ""),
+                                "captured_at": entry.get("captured_at", ""),
+                                "kind": "image",
+                                "image_url": f"/api/evidence/preview?workspace={quote(str(ws))}&evidence_id={quote(evidence_id)}&raw=1",
+                                "ocr_text": ocr_text,
+                                "ocr_error": ocr_error,
+                                "size_bytes": target.stat().st_size,
+                            },
+                        )
                         return
                     if suffix == ".pdf":
                         pdf_text = ""
                         pdf_error = ""
                         try:
                             from pypdf import PdfReader
-                            pdf_text = "\n".join(page.extract_text() or "" for page in PdfReader(str(target)).pages)
+
+                            pdf_text = "\n".join(
+                                page.extract_text() or "" for page in PdfReader(str(target)).pages
+                            )
                         except Exception as exc:
                             pdf_error = str(exc)
-                        self._send_json(HTTPStatus.OK, {
+                        self._send_json(
+                            HTTPStatus.OK,
+                            {
+                                "evidence_id": evidence_id,
+                                "path": entry["path"],
+                                "system_id": entry.get("system_id", ""),
+                                "captured_at": entry.get("captured_at", ""),
+                                "kind": "pdf",
+                                "content": pdf_text[:20000],
+                                "truncated": len(pdf_text) > 20000,
+                                "error": pdf_error,
+                                "size_bytes": target.stat().st_size,
+                            },
+                        )
+                        return
+                    raw_text = target.read_text(encoding="utf-8-sig", errors="replace")
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {
                             "evidence_id": evidence_id,
                             "path": entry["path"],
                             "system_id": entry.get("system_id", ""),
                             "captured_at": entry.get("captured_at", ""),
-                            "kind": "pdf",
-                            "content": pdf_text[:20000],
-                            "truncated": len(pdf_text) > 20000,
-                            "error": pdf_error,
+                            "kind": "text",
+                            "format": suffix.lstrip("."),
+                            "content": raw_text[:25000],
+                            "truncated": len(raw_text) > 25000,
                             "size_bytes": target.stat().st_size,
-                        })
-                        return
-                    raw_text = target.read_text(encoding="utf-8-sig", errors="replace")
-                    self._send_json(HTTPStatus.OK, {
-                        "evidence_id": evidence_id,
-                        "path": entry["path"],
-                        "system_id": entry.get("system_id", ""),
-                        "captured_at": entry.get("captured_at", ""),
-                        "kind": "text",
-                        "format": suffix.lstrip("."),
-                        "content": raw_text[:25000],
-                        "truncated": len(raw_text) > 25000,
-                        "size_bytes": target.stat().st_size,
-                    })
+                        },
+                    )
                     return
 
                 if path == "/api/export/json":
                     report = state.ensure_report()
                     ws_name = report.get("workspace", "traceveil")
-                    payload = (json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
-                    self._send_bytes(HTTPStatus.OK, "application/json; charset=utf-8", payload, f"{ws_name}-report.json")
+                    payload = (json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode(
+                        "utf-8"
+                    )
+                    self._send_bytes(
+                        HTTPStatus.OK,
+                        "application/json; charset=utf-8",
+                        payload,
+                        f"{ws_name}-report.json",
+                    )
                     return
 
                 if path == "/api/export/csv":
                     report = state.ensure_report()
                     ws_name = report.get("workspace", "traceveil")
-                    self._send_bytes(HTTPStatus.OK, "text/csv; charset=utf-8", export_csv(report).encode("utf-8"), f"{ws_name}-report.csv")
+                    self._send_bytes(
+                        HTTPStatus.OK,
+                        "text/csv; charset=utf-8",
+                        export_csv(report).encode("utf-8"),
+                        f"{ws_name}-report.csv",
+                    )
                     return
 
                 if path == "/api/export/html":
                     report = state.ensure_report()
                     ws_name = report.get("workspace", "traceveil")
-                    self._send_bytes(HTTPStatus.OK, "text/html; charset=utf-8", export_html(report).encode("utf-8"), f"{ws_name}-report.html")
+                    self._send_bytes(
+                        HTTPStatus.OK,
+                        "text/html; charset=utf-8",
+                        export_html(report).encode("utf-8"),
+                        f"{ws_name}-report.html",
+                    )
                     return
 
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Unknown endpoint: {path}"})
@@ -335,7 +384,9 @@ def _make_handler(state: AuditServerState) -> type[BaseHTTPRequestHandler]:
                 if path == "/api/diff":
                     baseline = body.get("baseline")
                     if not isinstance(baseline, dict):
-                        raise ValueError("'baseline' must be a parsed Traceveil JSON report object.")
+                        raise ValueError(
+                            "'baseline' must be a parsed Traceveil JSON report object."
+                        )
                     current = body.get("current")
                     if not isinstance(current, dict):
                         current = state.ensure_report()

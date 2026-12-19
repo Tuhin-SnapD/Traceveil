@@ -49,7 +49,9 @@ def validate_workspace(workspace: Path) -> dict[str, Any]:
             fieldnames = set(reader.fieldnames or [])
             missing_cols = [col for col in required_cols if col not in fieldnames]
             if missing_cols:
-                errors.append(f"{filename} is missing required column(s): {', '.join(missing_cols)}")
+                errors.append(
+                    f"{filename} is missing required column(s): {', '.join(missing_cols)}"
+                )
             loaded_tables[filename] = list(reader)
 
     requests = loaded_tables.get("requests.csv", [])
@@ -57,12 +59,18 @@ def validate_workspace(workspace: Path) -> dict[str, Any]:
     policies = loaded_tables.get("policies.csv", [])
     manifest = loaded_tables.get("manifest.csv", [])
 
-    req_ids = [row.get("request_id", "").strip() for row in requests if row.get("request_id", "").strip()]
+    req_ids = [
+        row.get("request_id", "").strip() for row in requests if row.get("request_id", "").strip()
+    ]
     dup_requests = [req_id for req_id, count in Counter(req_ids).items() if count > 1]
     if dup_requests:
         warnings.append(f"Duplicate request_id values detected: {', '.join(dup_requests[:5])}")
 
-    bad_timestamps = sum(1 for row in requests if row.get("audit_at", "").strip() and parse_time(row.get("audit_at")) is None)
+    bad_timestamps = sum(
+        1
+        for row in requests
+        if row.get("audit_at", "").strip() and parse_time(row.get("audit_at")) is None
+    )
     if bad_timestamps:
         warnings.append(f"{bad_timestamps} request(s) have unparseable audit_at timestamps.")
 
@@ -76,7 +84,9 @@ def validate_workspace(workspace: Path) -> dict[str, Any]:
         if normalize(row.get("confidence") or "high") not in {"high", "verified", "authoritative"}
     )
     if low_confidence:
-        warnings.append(f"{low_confidence} identity assertion(s) have non-authoritative confidence and will be skipped.")
+        warnings.append(
+            f"{low_confidence} identity assertion(s) have non-authoritative confidence and will be skipped."
+        )
 
     valid_actions = {"DELETE", "REDACT", "ANONYMIZE", "RETAIN"}
     invalid_policies = [
@@ -85,7 +95,9 @@ def validate_workspace(workspace: Path) -> dict[str, Any]:
         if normalize(row.get("required_action")).upper() not in valid_actions
     ]
     if invalid_policies:
-        warnings.append(f"Unsupported policy actions for categories: {', '.join(invalid_policies[:5])}")
+        warnings.append(
+            f"Unsupported policy actions for categories: {', '.join(invalid_policies[:5])}"
+        )
 
     missing_evidence: list[str] = []
     outside_evidence: list[str] = []
@@ -111,25 +123,31 @@ def validate_workspace(workspace: Path) -> dict[str, Any]:
             uses_ocr = True
 
     if outside_evidence:
-        errors.append(f"{len(outside_evidence)} manifest path(s) point outside the workspace boundary.")
+        errors.append(
+            f"{len(outside_evidence)} manifest path(s) point outside the workspace boundary."
+        )
     if missing_evidence:
         warnings.append(f"{len(missing_evidence)} manifest evidence file(s) are missing on disk.")
     if uses_pdf and not caps["pdf"]:
         warnings.append("Workspace includes PDF evidence, but pypdf is not installed.")
     if uses_ocr and not caps["ocr"]:
-        warnings.append("Workspace includes image evidence, but full OCR (Pillow + pytesseract + tesseract) is unavailable.")
+        warnings.append(
+            "Workspace includes image evidence, but full OCR (Pillow + pytesseract + tesseract) is unavailable."
+        )
 
-    stats.update({
-        "requests": len(requests),
-        "identities": len(identities),
-        "policies": len(policies),
-        "manifest_sources": len(manifest),
-        "missing_evidence_count": len(missing_evidence),
-        "outside_workspace_count": len(outside_evidence),
-        "low_confidence_identities": low_confidence,
-        "uses_pdf": uses_pdf,
-        "uses_ocr": uses_ocr,
-    })
+    stats.update(
+        {
+            "requests": len(requests),
+            "identities": len(identities),
+            "policies": len(policies),
+            "manifest_sources": len(manifest),
+            "missing_evidence_count": len(missing_evidence),
+            "outside_workspace_count": len(outside_evidence),
+            "low_confidence_identities": low_confidence,
+            "uses_pdf": uses_pdf,
+            "uses_ocr": uses_ocr,
+        }
+    )
     return {
         "valid": len(errors) == 0,
         "errors": errors,
@@ -164,26 +182,34 @@ def export_csv(report: dict[str, Any]) -> str:
     writer = csv.DictWriter(output, fieldnames=fields, lineterminator="\n")
     writer.writeheader()
     for row in report.get("results", []):
-        writer.writerow({
-            "request_id": row.get("request_id", ""),
-            "subject_id": row.get("subject_id", ""),
-            "decision": row.get("decision", ""),
-            "severity": row.get("severity", "NONE"),
-            "risk_score": row.get("risk_score", 0),
-            "audit_at": row.get("audit_at", ""),
-            "requested_at": row.get("requested_at", ""),
-            "authorization": row.get("authorization", ""),
-            "matched_records_count": len(row.get("matched_records", [])),
-            "findings_count": len(row.get("findings", [])),
-            "remediation_count": len(row.get("remediation", [])),
-            "verification_count": len(row.get("verification", [])),
-            "uncertainty_count": len(row.get("uncertainty", [])),
-            "excluded_post_audit_count": row.get("excluded_post_audit_count", 0),
-            "systems_touched": ";".join(row.get("systems_touched", [])),
-            "finding_kinds": ";".join(sorted({f.get("kind", "") for f in row.get("findings", []) if f.get("kind")})),
-            "remediation_actions": ";".join(sorted({r.get("action", "") for r in row.get("remediation", []) if r.get("action")})),
-            "request_text": row.get("request_text", ""),
-        })
+        writer.writerow(
+            {
+                "request_id": row.get("request_id", ""),
+                "subject_id": row.get("subject_id", ""),
+                "decision": row.get("decision", ""),
+                "severity": row.get("severity", "NONE"),
+                "risk_score": row.get("risk_score", 0),
+                "audit_at": row.get("audit_at", ""),
+                "requested_at": row.get("requested_at", ""),
+                "authorization": row.get("authorization", ""),
+                "matched_records_count": len(row.get("matched_records", [])),
+                "findings_count": len(row.get("findings", [])),
+                "remediation_count": len(row.get("remediation", [])),
+                "verification_count": len(row.get("verification", [])),
+                "uncertainty_count": len(row.get("uncertainty", [])),
+                "excluded_post_audit_count": row.get("excluded_post_audit_count", 0),
+                "systems_touched": ";".join(row.get("systems_touched", [])),
+                "finding_kinds": ";".join(
+                    sorted({f.get("kind", "") for f in row.get("findings", []) if f.get("kind")})
+                ),
+                "remediation_actions": ";".join(
+                    sorted(
+                        {r.get("action", "") for r in row.get("remediation", []) if r.get("action")}
+                    )
+                ),
+                "request_text": row.get("request_text", ""),
+            }
+        )
     return output.getvalue()
 
 
@@ -195,12 +221,15 @@ def export_html(report: dict[str, Any]) -> str:
     systems = analytics.get("system_summary", [])
     results = report.get("results", [])
 
-    system_rows = "\n".join(
-        f"<tr><td>{esc(str(s['system_id']))}</td><td>{s['records']}</td><td>{s['present']}</td>"
-        f"<td>{s['absent']}</td><td>{s['findings']}</td><td>{s['active_flows']}</td>"
-        f"<td>{s['restore_risks']}</td><td>{s['unmapped']}</td></tr>"
-        for s in systems
-    ) or "<tr><td colspan='8'>No matched system records.</td></tr>"
+    system_rows = (
+        "\n".join(
+            f"<tr><td>{esc(str(s['system_id']))}</td><td>{s['records']}</td><td>{s['present']}</td>"
+            f"<td>{s['absent']}</td><td>{s['findings']}</td><td>{s['active_flows']}</td>"
+            f"<td>{s['restore_risks']}</td><td>{s['unmapped']}</td></tr>"
+            for s in systems
+        )
+        or "<tr><td colspan='8'>No matched system records.</td></tr>"
+    )
 
     result_rows = "\n".join(
         f"<tr><td><code>{esc(str(r.get('request_id', '')))}</code></td>"
@@ -220,7 +249,7 @@ def export_html(report: dict[str, Any]) -> str:
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Traceveil Audit Report — {esc(str(report.get('workspace', '')))}</title>
+<title>Traceveil Audit Report — {esc(str(report.get("workspace", "")))}</title>
 <style>
   :root {{ --bg: #0f172a; --card: #1e293b; --border: #334155; --text: #f8fafc; --muted: #94a3b8; }}
   body {{ font-family: system-ui, -apple-system, Segoe UI, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 2rem; line-height: 1.5; }}
@@ -250,13 +279,13 @@ def export_html(report: dict[str, Any]) -> str:
 <body>
 <div class="wrap">
   <h1>Traceveil Deletion Audit Report</h1>
-  <div class="meta">Workspace: <strong>{esc(str(report.get('workspace', '')))}</strong> &middot; Generated: {esc(str(report.get('generated_at', '')))} &middot; Tool: {esc(str(report.get('tool', {}).get('name', 'Traceveil')))} {esc(str(report.get('tool', {}).get('version', '')))}</div>
+  <div class="meta">Workspace: <strong>{esc(str(report.get("workspace", "")))}</strong> &middot; Generated: {esc(str(report.get("generated_at", "")))} &middot; Tool: {esc(str(report.get("tool", {}).get("name", "Traceveil")))} {esc(str(report.get("tool", {}).get("version", "")))}</div>
   <div class="cards">
-    <div class="card"><div class="label">Total Requests</div><div class="val">{summary.get('requests', 0)}</div></div>
-    <div class="card"><div class="label">Action Required</div><div class="val">{summary.get('action_required', 0)}</div></div>
-    <div class="card"><div class="label">Indeterminate</div><div class="val">{summary.get('indeterminate', 0)}</div></div>
-    <div class="card"><div class="label">Clear</div><div class="val">{summary.get('clear', 0)}</div></div>
-    <div class="card"><div class="label">Not Applicable</div><div class="val">{summary.get('not_applicable', 0)}</div></div>
+    <div class="card"><div class="label">Total Requests</div><div class="val">{summary.get("requests", 0)}</div></div>
+    <div class="card"><div class="label">Action Required</div><div class="val">{summary.get("action_required", 0)}</div></div>
+    <div class="card"><div class="label">Indeterminate</div><div class="val">{summary.get("indeterminate", 0)}</div></div>
+    <div class="card"><div class="label">Clear</div><div class="val">{summary.get("clear", 0)}</div></div>
+    <div class="card"><div class="label">Not Applicable</div><div class="val">{summary.get("not_applicable", 0)}</div></div>
   </div>
   <h2>System Coverage &amp; Risk Matrix</h2>
   <table>
@@ -282,8 +311,16 @@ def diff_reports(baseline: dict[str, Any], current: dict[str, Any]) -> dict[str,
         key: int(curr_summary.get(key, 0)) - int(base_summary.get(key, 0))
         for key in ("requests", "clear", "action_required", "not_applicable", "indeterminate")
     }
-    base_by_id = {row.get("request_id", ""): row for row in baseline.get("results", []) if row.get("request_id")}
-    curr_by_id = {row.get("request_id", ""): row for row in current.get("results", []) if row.get("request_id")}
+    base_by_id = {
+        row.get("request_id", ""): row
+        for row in baseline.get("results", [])
+        if row.get("request_id")
+    }
+    curr_by_id = {
+        row.get("request_id", ""): row
+        for row in current.get("results", [])
+        if row.get("request_id")
+    }
 
     transitions: list[dict[str, Any]] = []
     for req_id in sorted(set(base_by_id) | set(curr_by_id)):
@@ -294,15 +331,17 @@ def diff_reports(baseline: dict[str, Any], current: dict[str, Any]) -> dict[str,
         old_findings = len(old.get("findings", [])) if old else 0
         new_findings = len(new.get("findings", [])) if new else 0
         if old_dec != new_dec or old_findings != new_findings:
-            transitions.append({
-                "request_id": req_id,
-                "subject_id": (new or old or {}).get("subject_id", ""),
-                "from_decision": old_dec,
-                "to_decision": new_dec,
-                "from_findings": old_findings,
-                "to_findings": new_findings,
-                "finding_delta": new_findings - old_findings,
-            })
+            transitions.append(
+                {
+                    "request_id": req_id,
+                    "subject_id": (new or old or {}).get("subject_id", ""),
+                    "from_decision": old_dec,
+                    "to_decision": new_dec,
+                    "from_findings": old_findings,
+                    "to_findings": new_findings,
+                    "finding_delta": new_findings - old_findings,
+                }
+            )
 
     return {
         "baseline_workspace": baseline.get("workspace", ""),
@@ -326,14 +365,22 @@ def simulate_policies(workspace: Path, policy_rules: list[dict[str, Any]]) -> di
         if isinstance(raw_allowed, list):
             allowed_list = [normalize(item) for item in raw_allowed if str(item).strip()]
         else:
-            allowed_list = [normalize(item) for item in str(raw_allowed).replace(",", ";").split(";") if item.strip()]
+            allowed_list = [
+                normalize(item)
+                for item in str(raw_allowed).replace(",", ";").split(";")
+                if item.strip()
+            ]
         if category and action in {"DELETE", "REDACT", "ANONYMIZE", "RETAIN"}:
             overrides[category] = Policy(category, action, frozenset(allowed_list))
     simulated = run_audit(workspace, policy_overrides=overrides, write_output=False)
     comparison = diff_reports(baseline, simulated)
     return {
         "applied_rules": [
-            {"category": p.category, "required_action": p.action, "allowed_fields": sorted(p.allowed_fields)}
+            {
+                "category": p.category,
+                "required_action": p.action,
+                "allowed_fields": sorted(p.allowed_fields),
+            }
             for p in sorted(overrides.values(), key=lambda item: item.category)
         ],
         "baseline_summary": baseline["summary"],

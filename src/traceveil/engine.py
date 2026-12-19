@@ -26,7 +26,9 @@ def _load_policies(path: Path) -> dict[str, Policy]:
     for row in read_csv(path):
         category = normalize(row.get("category"))
         action = normalize(row.get("required_action")).upper()
-        allowed = frozenset(normalize(item) for item in row.get("allowed_fields", "").split(";") if item.strip())
+        allowed = frozenset(
+            normalize(item) for item in row.get("allowed_fields", "").split(";") if item.strip()
+        )
         if category and action:
             policies[category] = Policy(category, action, allowed)
     return policies
@@ -50,29 +52,54 @@ def _present(record: dict[str, Any]) -> bool | None:
         return True
     if "profile" in record and record.get("profile") is None:
         return False
-    if any(key in record for key in ("resource_id", "id", "record_id")) and not record.get("event") and not record.get("_text"):
+    if (
+        any(key in record for key in ("resource_id", "id", "record_id"))
+        and not record.get("event")
+        and not record.get("_text")
+    ):
         return True
     return None
 
 
 def _is_active_flow(record: dict[str, Any], category: str) -> bool:
     enabled = normalize(record.get("enabled")) in {"true", "1", "yes", "active", "enabled"}
-    return enabled and any(word in category for word in ("flow", "sync", "connector", "import", "replication"))
+    return enabled and any(
+        word in category for word in ("flow", "sync", "connector", "import", "replication")
+    )
 
 
 def _is_restore_risk(record: dict[str, Any], category: str) -> bool:
     allowed = normalize(record.get("restore_allowed")) in {"true", "1", "yes", "active"}
-    return allowed and any(word in category for word in ("backup", "restore", "snapshot", "archive"))
+    return allowed and any(
+        word in category for word in ("backup", "restore", "snapshot", "archive")
+    )
 
 
-def _field_violations(record: dict[str, Any], allowed_fields: frozenset[str], identity_values: set[str]) -> list[str]:
+def _field_violations(
+    record: dict[str, Any], allowed_fields: frozenset[str], identity_values: set[str]
+) -> list[str]:
     violations = []
-    direct_identifier_fields = {"name", "full_name", "email", "email_address", "phone", "telephone", "mobile", "email_hash", "postal_address", "street_address"}
+    direct_identifier_fields = {
+        "name",
+        "full_name",
+        "email",
+        "email_address",
+        "phone",
+        "telephone",
+        "mobile",
+        "email_hash",
+        "postal_address",
+        "street_address",
+    }
     for field_name, value in scalar_fields(record):
         if not isinstance(value, (str, int, float)) or value is None:
             continue
         field = normalize(field_name)
-        if field not in allowed_fields and (normalize(value) in identity_values or contains_identifier_text(value, identity_values) or field in direct_identifier_fields):
+        if field not in allowed_fields and (
+            normalize(value) in identity_values
+            or contains_identifier_text(value, identity_values)
+            or field in direct_identifier_fields
+        ):
             violations.append(field)
     return sorted(set(violations))
 
@@ -86,7 +113,9 @@ def _record_max_timestamp(record: dict[str, Any]) -> datetime | None:
     return latest
 
 
-def _evidence_before_audit(record: dict[str, Any], audit_at: datetime | None, precomputed: datetime | None = None) -> bool:
+def _evidence_before_audit(
+    record: dict[str, Any], audit_at: datetime | None, precomputed: datetime | None = None
+) -> bool:
     if not audit_at:
         return True
     latest = precomputed if precomputed is not None else _record_max_timestamp(record)
@@ -121,7 +150,9 @@ def _dedupe_strings(items: list[str]) -> list[str]:
     return result
 
 
-def _score_request(decision: str, findings: list[dict[str, Any]], uncertainty: list[str]) -> tuple[int, str]:
+def _score_request(
+    decision: str, findings: list[dict[str, Any]], uncertainty: list[str]
+) -> tuple[int, str]:
     if decision in {"CLEAR", "NOT_APPLICABLE"}:
         return 0, "NONE"
     weights = {
@@ -133,7 +164,9 @@ def _score_request(decision: str, findings: list[dict[str, Any]], uncertainty: l
     }
     score = sum(weights.get(item.get("kind", ""), 15) for item in findings)
     if not findings and uncertainty:
-        has_unmapped = any("No policy maps category" in msg or "State is unknown" in msg for msg in uncertainty)
+        has_unmapped = any(
+            "No policy maps category" in msg or "State is unknown" in msg for msg in uncertainty
+        )
         score = 25 if has_unmapped else 15
     score = min(100, score)
     if score >= 75:
@@ -164,10 +197,20 @@ def _build_analytics(results: list[dict[str, Any]], policies: dict[str, Policy])
             kind = finding.get("kind", "UNKNOWN")
             findings_by_kind[kind] += 1
             sys_id = finding.get("system_id", "unknown")
-            sys_entry = system_summary.setdefault(sys_id, {
-                "system_id": sys_id, "records": 0, "present": 0, "absent": 0, "unknown": 0,
-                "findings": 0, "active_flows": 0, "restore_risks": 0, "unmapped": 0,
-            })
+            sys_entry = system_summary.setdefault(
+                sys_id,
+                {
+                    "system_id": sys_id,
+                    "records": 0,
+                    "present": 0,
+                    "absent": 0,
+                    "unknown": 0,
+                    "findings": 0,
+                    "active_flows": 0,
+                    "restore_risks": 0,
+                    "unmapped": 0,
+                },
+            )
             sys_entry["findings"] += 1
             if kind == "ACTIVE_RECREATION_PATH":
                 sys_entry["active_flows"] += 1
@@ -180,10 +223,20 @@ def _build_analytics(results: list[dict[str, Any]], policies: dict[str, Policy])
             cat = rec.get("category", "unclassified")
             state = rec.get("state", "UNKNOWN")
             treatment = rec.get("treatment", "UNMAPPED")
-            sys_entry = system_summary.setdefault(sys_id, {
-                "system_id": sys_id, "records": 0, "present": 0, "absent": 0, "unknown": 0,
-                "findings": 0, "active_flows": 0, "restore_risks": 0, "unmapped": 0,
-            })
+            sys_entry = system_summary.setdefault(
+                sys_id,
+                {
+                    "system_id": sys_id,
+                    "records": 0,
+                    "present": 0,
+                    "absent": 0,
+                    "unknown": 0,
+                    "findings": 0,
+                    "active_flows": 0,
+                    "restore_risks": 0,
+                    "unmapped": 0,
+                },
+            )
             sys_entry["records"] += 1
             if state == "PRESENT":
                 sys_entry["present"] += 1
@@ -194,9 +247,17 @@ def _build_analytics(results: list[dict[str, Any]], policies: dict[str, Policy])
             if treatment == "UNMAPPED":
                 sys_entry["unmapped"] += 1
                 unmapped_categories.add(cat)
-            cat_entry = category_summary.setdefault(cat, {
-                "category": cat, "records": 0, "treatment": treatment, "present": 0, "absent": 0, "unknown": 0,
-            })
+            cat_entry = category_summary.setdefault(
+                cat,
+                {
+                    "category": cat,
+                    "records": 0,
+                    "treatment": treatment,
+                    "present": 0,
+                    "absent": 0,
+                    "unknown": 0,
+                },
+            )
             cat_entry["records"] += 1
             if state == "PRESENT":
                 cat_entry["present"] += 1
@@ -209,11 +270,20 @@ def _build_analytics(results: list[dict[str, Any]], policies: dict[str, Policy])
         "findings_by_kind": dict(sorted(findings_by_kind.items())),
         "remediation_by_action": dict(sorted(remediation_by_action.items())),
         "severity_counts": severity_counts,
-        "system_summary": sorted(system_summary.values(), key=lambda row: (-row["findings"], -row["records"], row["system_id"])),
-        "category_summary": sorted(category_summary.values(), key=lambda row: (-row["records"], row["category"])),
+        "system_summary": sorted(
+            system_summary.values(),
+            key=lambda row: (-row["findings"], -row["records"], row["system_id"]),
+        ),
+        "category_summary": sorted(
+            category_summary.values(), key=lambda row: (-row["records"], row["category"])
+        ),
         "unmapped_categories": sorted(unmapped_categories),
         "policies": [
-            {"category": p.category, "required_action": p.action, "allowed_fields": sorted(p.allowed_fields)}
+            {
+                "category": p.category,
+                "required_action": p.action,
+                "allowed_fields": sorted(p.allowed_fields),
+            }
             for p in sorted(policies.values(), key=lambda item: item.category)
         ],
     }
@@ -258,13 +328,15 @@ def run_audit(
         kind = row.get("identifier_type", "identifier").strip()
         confidence = normalize(row.get("confidence") or "high")
         if subject and value and confidence in {"high", "verified", "authoritative"}:
-            identifiers_by_subject[subject].append({
-                "value": value,
-                "type": kind,
-                "source_ref": row.get("source_ref", "").strip(),
-                "valid_from": row.get("valid_from", "").strip(),
-                "valid_to": row.get("valid_to", "").strip(),
-            })
+            identifiers_by_subject[subject].append(
+                {
+                    "value": value,
+                    "type": kind,
+                    "source_ref": row.get("source_ref", "").strip(),
+                    "valid_from": row.get("valid_from", "").strip(),
+                    "valid_to": row.get("valid_to", "").strip(),
+                }
+            )
             shared_identifiers[normalize(value, kind)].add(subject)
             shared_identifiers[normalize(value)].add(subject)
 
@@ -279,21 +351,31 @@ def run_audit(
         audit_at = parse_time(audit_text)
         authorization = normalize(raw_authorization)
         if authorization not in {"delete", "deletion_authorized", "authorized"}:
-            results.append(AuditResult(
-                request_id, subject_id, "NOT_APPLICABLE", audit_text, 0,
-                requested_at=requested_at, request_text=request_text, authorization=raw_authorization,
-            ).to_dict())
+            results.append(
+                AuditResult(
+                    request_id,
+                    subject_id,
+                    "NOT_APPLICABLE",
+                    audit_text,
+                    0,
+                    requested_at=requested_at,
+                    request_text=request_text,
+                    authorization=raw_authorization,
+                ).to_dict()
+            )
             continue
 
         candidates: dict[str, tuple[str, str]] = {}
         resolved_identifiers: list[dict[str, str]] = []
         if subject_id:
             candidates[normalize(subject_id, "subject_id")] = ("subject_id", "request.subject_id")
-            resolved_identifiers.append({
-                "identifier_type": "subject_id",
-                "masked_value": _mask_identifier(subject_id, "subject_id"),
-                "source_ref": "request.subject_id",
-            })
+            resolved_identifiers.append(
+                {
+                    "identifier_type": "subject_id",
+                    "masked_value": _mask_identifier(subject_id, "subject_id"),
+                    "source_ref": "request.subject_id",
+                }
+            )
         if subject_id in identifiers_by_subject:
             for identity in identifiers_by_subject[subject_id]:
                 start, end = parse_time(identity["valid_from"]), parse_time(identity["valid_to"])
@@ -303,16 +385,20 @@ def run_audit(
                     continue
                 normalized = normalize(identity["value"], identity["type"])
                 generic = normalize(identity["value"])
-                if (len(shared_identifiers.get(normalized, set())) > 1
-                        or len(shared_identifiers.get(generic, set())) > 1):
+                if (
+                    len(shared_identifiers.get(normalized, set())) > 1
+                    or len(shared_identifiers.get(generic, set())) > 1
+                ):
                     continue
                 candidates[normalized] = (identity["type"], identity["source_ref"])
                 candidates[generic] = (identity["type"], identity["source_ref"])
-                resolved_identifiers.append({
-                    "identifier_type": identity["type"],
-                    "masked_value": _mask_identifier(identity["value"], identity["type"]),
-                    "source_ref": identity["source_ref"],
-                })
+                resolved_identifiers.append(
+                    {
+                        "identifier_type": identity["type"],
+                        "masked_value": _mask_identifier(identity["value"], identity["type"]),
+                        "source_ref": identity["source_ref"],
+                    }
+                )
         candidate_values = set(candidates)
         long_tokens = [token for token in candidates if len(token) >= 5]
         matched: list[dict[str, Any]] = []
@@ -330,9 +416,21 @@ def run_audit(
             if not before_audit:
                 excluded_post_audit += 1
                 continue
-            resource_id = str(record.get("resource_id") or record.get("record_id") or record.get("id") or "unlabeled-resource")
-            system = str(record.get("system_id") or record.get("system") or record.get("data_store") or "unknown")
-            category = normalize(record.get("category") or record.get("data_category") or record.get("record_type"))
+            resource_id = str(
+                record.get("resource_id")
+                or record.get("record_id")
+                or record.get("id")
+                or "unlabeled-resource"
+            )
+            system = str(
+                record.get("system_id")
+                or record.get("system")
+                or record.get("data_store")
+                or "unknown"
+            )
+            category = normalize(
+                record.get("category") or record.get("data_category") or record.get("record_type")
+            )
             state_present = _present(record)
             policy = policies.get(category)
             provenance = {
@@ -344,64 +442,176 @@ def run_audit(
                 "system_id": system,
                 "resource_id": resource_id,
                 "category": category or "unclassified",
-                "state": "PRESENT" if state_present else "ABSENT" if state_present is False else "UNKNOWN",
+                "state": "PRESENT"
+                if state_present
+                else "ABSENT"
+                if state_present is False
+                else "UNKNOWN",
                 "treatment": policy.action if policy else "UNMAPPED",
                 "provenance": provenance,
             }
             matched.append(observed)
             if not policy:
-                uncertainty.append(f"No policy maps category '{category or 'unclassified'}' for resource {resource_id}.")
+                uncertainty.append(
+                    f"No policy maps category '{category or 'unclassified'}' for resource {resource_id}."
+                )
                 continue
 
             if _is_active_flow(record, category):
-                issue = {"kind": "ACTIVE_RECREATION_PATH", "resource_id": resource_id, "system_id": system, "evidence_id": provenance["evidence_id"], "details": "An enabled data flow can copy or recreate subject data."}
+                issue = {
+                    "kind": "ACTIVE_RECREATION_PATH",
+                    "resource_id": resource_id,
+                    "system_id": system,
+                    "evidence_id": provenance["evidence_id"],
+                    "details": "An enabled data flow can copy or recreate subject data.",
+                }
                 findings.append(issue)
-                remediation.append({"action": "DISABLE_FLOW", "resource_id": resource_id, "system_id": system})
-                verification.append({"check": "FLOW_DISABLED", "resource_id": resource_id, "system_id": system})
+                remediation.append(
+                    {"action": "DISABLE_FLOW", "resource_id": resource_id, "system_id": system}
+                )
+                verification.append(
+                    {"check": "FLOW_DISABLED", "resource_id": resource_id, "system_id": system}
+                )
                 continue
             if _is_restore_risk(record, category):
-                issue = {"kind": "RESTORE_RISK", "resource_id": resource_id, "system_id": system, "evidence_id": provenance["evidence_id"], "details": "A restore path is allowed for data associated with the subject."}
+                issue = {
+                    "kind": "RESTORE_RISK",
+                    "resource_id": resource_id,
+                    "system_id": system,
+                    "evidence_id": provenance["evidence_id"],
+                    "details": "A restore path is allowed for data associated with the subject.",
+                }
                 findings.append(issue)
-                remediation.append({"action": "BLOCK_RESTORE", "resource_id": resource_id, "system_id": system})
-                verification.append({"check": "RESTORE_BLOCKED", "resource_id": resource_id, "system_id": system})
+                remediation.append(
+                    {"action": "BLOCK_RESTORE", "resource_id": resource_id, "system_id": system}
+                )
+                verification.append(
+                    {"check": "RESTORE_BLOCKED", "resource_id": resource_id, "system_id": system}
+                )
                 continue
 
             field_violations = _field_violations(record, policy.allowed_fields, candidate_values)
             if policy.action == "DELETE":
                 if state_present is True:
-                    findings.append({"kind": "DATA_REMAINS", "resource_id": resource_id, "system_id": system, "evidence_id": provenance["evidence_id"], "category": category})
-                    remediation.append({"action": "DELETE_RECORD", "resource_id": resource_id, "system_id": system})
-                    verification.append({"check": "RECORD_ABSENT", "resource_id": resource_id, "system_id": system})
+                    findings.append(
+                        {
+                            "kind": "DATA_REMAINS",
+                            "resource_id": resource_id,
+                            "system_id": system,
+                            "evidence_id": provenance["evidence_id"],
+                            "category": category,
+                        }
+                    )
+                    remediation.append(
+                        {"action": "DELETE_RECORD", "resource_id": resource_id, "system_id": system}
+                    )
+                    verification.append(
+                        {"check": "RECORD_ABSENT", "resource_id": resource_id, "system_id": system}
+                    )
                 elif state_present is False:
-                    verification.append({"check": "RECORD_ABSENT", "resource_id": resource_id, "system_id": system, **provenance})
+                    verification.append(
+                        {
+                            "check": "RECORD_ABSENT",
+                            "resource_id": resource_id,
+                            "system_id": system,
+                            **provenance,
+                        }
+                    )
                 else:
                     uncertainty.append(f"State is unknown for {system}/{resource_id}.")
             elif policy.action in {"REDACT", "ANONYMIZE"}:
                 if field_violations:
                     action = "REDACT_RECORD" if policy.action == "REDACT" else "ANONYMIZE_RECORD"
-                    findings.append({"kind": "IDENTIFIERS_REMAIN", "resource_id": resource_id, "system_id": system, "evidence_id": provenance["evidence_id"], "fields": field_violations})
-                    remediation.append({"action": action, "resource_id": resource_id, "system_id": system, "fields": field_violations})
-                    verification.append({"check": "IDENTIFIERS_REMOVED", "resource_id": resource_id, "system_id": system, "fields": field_violations})
+                    findings.append(
+                        {
+                            "kind": "IDENTIFIERS_REMAIN",
+                            "resource_id": resource_id,
+                            "system_id": system,
+                            "evidence_id": provenance["evidence_id"],
+                            "fields": field_violations,
+                        }
+                    )
+                    remediation.append(
+                        {
+                            "action": action,
+                            "resource_id": resource_id,
+                            "system_id": system,
+                            "fields": field_violations,
+                        }
+                    )
+                    verification.append(
+                        {
+                            "check": "IDENTIFIERS_REMOVED",
+                            "resource_id": resource_id,
+                            "system_id": system,
+                            "fields": field_violations,
+                        }
+                    )
                 else:
-                    verification.append({"check": "TREATMENT_CONFIRMED", "resource_id": resource_id, "system_id": system, "treatment": policy.action, **provenance})
+                    verification.append(
+                        {
+                            "check": "TREATMENT_CONFIRMED",
+                            "resource_id": resource_id,
+                            "system_id": system,
+                            "treatment": policy.action,
+                            **provenance,
+                        }
+                    )
             elif policy.action == "RETAIN":
                 if state_present:
                     if field_violations:
-                        findings.append({"kind": "RETAINED_RECORD_HAS_UNALLOWED_IDENTIFIERS", "resource_id": resource_id, "system_id": system, "evidence_id": provenance["evidence_id"], "fields": field_violations})
-                        remediation.append({"action": "REDACT_RECORD", "resource_id": resource_id, "system_id": system, "fields": field_violations})
-                        verification.append({"check": "IDENTIFIERS_REMOVED", "resource_id": resource_id, "system_id": system, "fields": field_violations})
+                        findings.append(
+                            {
+                                "kind": "RETAINED_RECORD_HAS_UNALLOWED_IDENTIFIERS",
+                                "resource_id": resource_id,
+                                "system_id": system,
+                                "evidence_id": provenance["evidence_id"],
+                                "fields": field_violations,
+                            }
+                        )
+                        remediation.append(
+                            {
+                                "action": "REDACT_RECORD",
+                                "resource_id": resource_id,
+                                "system_id": system,
+                                "fields": field_violations,
+                            }
+                        )
+                        verification.append(
+                            {
+                                "check": "IDENTIFIERS_REMOVED",
+                                "resource_id": resource_id,
+                                "system_id": system,
+                                "fields": field_violations,
+                            }
+                        )
                     else:
-                        verification.append({"check": "REQUIRED_RECORD_PRESERVED", "resource_id": resource_id, "system_id": system, **provenance})
+                        verification.append(
+                            {
+                                "check": "REQUIRED_RECORD_PRESERVED",
+                                "resource_id": resource_id,
+                                "system_id": system,
+                                **provenance,
+                            }
+                        )
                 else:
-                    uncertainty.append(f"Required retained record {system}/{resource_id} was not observed as present.")
+                    uncertainty.append(
+                        f"Required retained record {system}/{resource_id} was not observed as present."
+                    )
             else:
-                uncertainty.append(f"Unsupported action '{policy.action}' for category '{category}'.")
+                uncertainty.append(
+                    f"Unsupported action '{policy.action}' for category '{category}'."
+                )
 
         shared = [value for value, owners in shared_identifiers.items() if subject_id in owners]
         if shared:
-            uncertainty.append(f"{len(shared)} identifier value(s) are shared across subjects and were excluded from matching.")
+            uncertainty.append(
+                f"{len(shared)} identifier value(s) are shared across subjects and were excluded from matching."
+            )
         if not matched:
-            uncertainty.append("No evidence record could be linked with high-confidence identifiers; absence of matches is not proof of deletion.")
+            uncertainty.append(
+                "No evidence record could be linked with high-confidence identifiers; absence of matches is not proof of deletion."
+            )
         uncertainty = _dedupe_strings(uncertainty)
         if findings or remediation:
             decision = "ACTION_REQUIRED"
@@ -411,27 +621,29 @@ def run_audit(
             decision = "CLEAR"
         risk_score, severity = _score_request(decision, findings, uncertainty)
         systems_touched = sorted({item["system_id"] for item in matched})
-        results.append(AuditResult(
-            request_id,
-            subject_id,
-            decision,
-            audit_text,
-            len(evidence),
-            matched,
-            findings,
-            remediation,
-            verification,
-            uncertainty,
-            requested_at=requested_at,
-            request_text=request_text,
-            authorization=raw_authorization,
-            severity=severity,
-            risk_score=risk_score,
-            excluded_post_audit_count=excluded_post_audit,
-            shared_identifier_count=len(shared),
-            resolved_identifiers=resolved_identifiers,
-            systems_touched=systems_touched,
-        ).to_dict())
+        results.append(
+            AuditResult(
+                request_id,
+                subject_id,
+                decision,
+                audit_text,
+                len(evidence),
+                matched,
+                findings,
+                remediation,
+                verification,
+                uncertainty,
+                requested_at=requested_at,
+                request_text=request_text,
+                authorization=raw_authorization,
+                severity=severity,
+                risk_score=risk_score,
+                excluded_post_audit_count=excluded_post_audit,
+                shared_identifier_count=len(shared),
+                resolved_identifiers=resolved_identifiers,
+                systems_touched=systems_touched,
+            ).to_dict()
+        )
 
     format_counts: dict[str, int] = defaultdict(int)
     for src in manifest_sources:

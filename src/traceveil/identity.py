@@ -45,9 +45,15 @@ def scalar_fields(value: Any, field_name: str = "") -> Iterable[tuple[str, Any]]
 
 
 FIELD_TYPES = {
-    "email": "email", "email_address": "email", "phone": "phone", "telephone": "phone",
-    "mobile": "phone", "email_hash": "email_hash", "subject_id": "subject_id",
-    "customer_id": "subject_id", "account_id": "account_id",
+    "email": "email",
+    "email_address": "email",
+    "phone": "phone",
+    "telephone": "phone",
+    "mobile": "phone",
+    "email_hash": "email_hash",
+    "subject_id": "subject_id",
+    "customer_id": "subject_id",
+    "account_id": "account_id",
 }
 
 
@@ -72,26 +78,44 @@ class IndexedRecord:
         self.scalar_tokens = frozenset(tokens)
         self.norm_text = normalize(record.get("_text", ""))
 
-    def match(self, identifiers: dict[str, tuple[str, str]], long_tokens: list[str]) -> list[dict[str, str]]:
+    def match(
+        self, identifiers: dict[str, tuple[str, str]], long_tokens: list[str]
+    ) -> list[dict[str, str]]:
         matches: list[dict[str, str]] = []
         if not self.scalar_tokens.isdisjoint(identifiers):
             for field_name, typed_norm, generic_norm in self.scalar_entries:
                 identity = identifiers.get(typed_norm) or identifiers.get(generic_norm)
                 if identity:
                     identifier_type, source_ref = identity
-                    matches.append({"field": field_name, "identifier_type": identifier_type, "source_ref": source_ref})
+                    matches.append(
+                        {
+                            "field": field_name,
+                            "identifier_type": identifier_type,
+                            "source_ref": source_ref,
+                        }
+                    )
         text = self.norm_text
         if text:
             for token in long_tokens:
                 if token not in text:
                     continue
-                if re.search(r"(?<![A-Za-z0-9@._+-])" + re.escape(token) + r"(?![A-Za-z0-9@._+-])", text):
+                if re.search(
+                    r"(?<![A-Za-z0-9@._+-])" + re.escape(token) + r"(?![A-Za-z0-9@._+-])", text
+                ):
                     identifier_type, source_ref = identifiers[token]
-                    matches.append({"field": "document_text", "identifier_type": identifier_type, "source_ref": source_ref})
+                    matches.append(
+                        {
+                            "field": "document_text",
+                            "identifier_type": identifier_type,
+                            "source_ref": source_ref,
+                        }
+                    )
         return matches
 
 
-def exact_matches(record: dict[str, Any], identifiers: dict[str, tuple[str, str]]) -> list[dict[str, str]]:
+def exact_matches(
+    record: dict[str, Any], identifiers: dict[str, tuple[str, str]]
+) -> list[dict[str, str]]:
     long_tokens = [token for token in identifiers if len(token) >= 5]
     return IndexedRecord(record).match(identifiers, long_tokens)
 
