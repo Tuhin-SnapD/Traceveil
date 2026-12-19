@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import csv
 import json
 import logging
 from collections import defaultdict
@@ -9,7 +8,13 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from .identity import IndexedRecord, contains_identifier_text, normalize, parse_time, scalar_fields
+from .identity import (
+    IndexedRecord,
+    contains_identifier_text,
+    normalize,
+    parse_time,
+    scalar_fields,
+)
 from .models import AuditResult, Policy
 from .readers import get_capabilities, read_csv, read_evidence_with_status
 

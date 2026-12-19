@@ -17,7 +17,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from traceveil.engine import run_audit  # noqa: E402
-from traceveil.reports import diff_reports, export_csv, export_html, simulate_policies, validate_workspace  # noqa: E402
+from traceveil.reports import (  # noqa: E402
+    diff_reports,
+    export_csv,
+    export_html,
+    simulate_policies,
+    validate_workspace,
+)
 from traceveil.server import create_server  # noqa: E402
 
 

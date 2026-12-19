@@ -10,7 +10,7 @@ from typing import Any
 from .engine import run_audit
 from .identity import normalize, parse_time
 from .models import Policy
-from .readers import get_capabilities, read_csv
+from .readers import get_capabilities
 
 REQUIRED_FILES = {
     "requests.csv": ("request_id", "subject_id", "requested_at", "audit_at", "authorization"),

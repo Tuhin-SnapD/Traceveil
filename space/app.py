@@ -13,9 +13,9 @@ builders and the single-page UI are the repository's own files.
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
-import shutil
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 

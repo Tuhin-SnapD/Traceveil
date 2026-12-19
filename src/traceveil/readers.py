@@ -7,8 +7,9 @@ import os
 import re
 import shutil
 import sqlite3
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 logger = logging.getLogger("traceveil.ingest")
 
@@ -221,8 +222,8 @@ def read_evidence_with_status(manifest: dict[str, str], workspace: Path) -> tupl
                 meta["warning"] = warning
         elif suffix in {".png", ".jpg", ".jpeg", ".tif", ".tiff"}:
             try:
-                from PIL import Image
                 import pytesseract
+                from PIL import Image
 
                 _configure_tesseract(pytesseract)
                 text = pytesseract.image_to_string(Image.open(path))

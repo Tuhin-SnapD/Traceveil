@@ -13,7 +13,13 @@ from urllib.parse import parse_qs, quote, urlparse
 from . import __version__
 from .engine import run_audit
 from .readers import get_capabilities, read_csv
-from .reports import diff_reports, export_csv, export_html, simulate_policies, validate_workspace
+from .reports import (
+    diff_reports,
+    export_csv,
+    export_html,
+    simulate_policies,
+    validate_workspace,
+)
 
 UI_DIR = Path(__file__).resolve().parent / "ui"
 STATIC_FILES = {
@@ -224,8 +230,9 @@ def _make_handler(state: AuditServerState) -> type[BaseHTTPRequestHandler]:
                         ocr_text = ""
                         ocr_error = ""
                         try:
-                            from PIL import Image
                             import pytesseract
+                            from PIL import Image
+
                             from .readers import _configure_tesseract
 
                             _configure_tesseract(pytesseract)
