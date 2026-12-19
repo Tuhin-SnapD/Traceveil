@@ -14,7 +14,7 @@ dependencies = []
 
 [project.optional-dependencies]
 pdf = ["pypdf>=4"]
-ocr = ["Pillow>=10", "pytesseract>=0.3.13"]
+ocr = ["Pillow>=12.3.0", "pytesseract>=0.3.13"]
 
 [project.scripts]
 traceveil = "traceveil.cli:main"
