@@ -13,7 +13,7 @@ authors = [{ name = "Traceveil contributors" }]
 dependencies = []
 
 [project.optional-dependencies]
-pdf = ["pypdf>=4"]
+pdf = ["pypdf>=7.4.0"]
 ocr = ["Pillow>=10", "pytesseract>=0.3.13"]
 
 [project.scripts]
