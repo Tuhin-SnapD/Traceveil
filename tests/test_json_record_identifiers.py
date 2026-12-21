@@ -20,13 +20,9 @@ class JsonRecordIdentifierTests(unittest.TestCase):
     def _workspace(self, temporary: str, records: list[dict]) -> Path:
         workspace = Path(temporary) / "workspace"
         shutil.copytree(ROOT / "examples" / "minimal", workspace)
-        (workspace / "evidence" / "extra.json").write_text(
-            json.dumps(records), encoding="utf-8"
-        )
+        (workspace / "evidence" / "extra.json").write_text(json.dumps(records), encoding="utf-8")
         with (workspace / "manifest.csv").open("a", encoding="utf-8") as stream:
-            stream.write(
-                f"{SOURCE_ID},evidence/extra.json,crm,2026-03-04T11:30:00Z\n"
-            )
+            stream.write(f"{SOURCE_ID},evidence/extra.json,crm,2026-03-04T11:30:00Z\n")
         return workspace
 
     def _manifest(self) -> dict[str, str]:
@@ -47,9 +43,7 @@ class JsonRecordIdentifierTests(unittest.TestCase):
             )
             self.assertEqual(meta["status"], "ok")
             self.assertEqual(meta["record_count"], 2)
-            self.assertEqual(
-                [record.get("record_id") for record in loaded], ["rec-1", None]
-            )
+            self.assertEqual([record.get("record_id") for record in loaded], ["rec-1", None])
             self.assertEqual([record.get("id") for record in loaded], [None, "rec-2"])
 
     def test_record_id_export_is_matched_and_audited(self) -> None:
