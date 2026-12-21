@@ -13,13 +13,18 @@ from typing import Any
 
 logger = logging.getLogger("traceveil.ingest")
 
+RECORD_IDENTIFIER_KEYS = ("resource_id", "id", "record_id", "customer_id", "account_id")
+_UNIDENTIFIED_RECORD = "_unidentified_record"
+
 
 def read_csv(path: Path, delimiter: str = ",") -> list[dict[str, str]]:
     with path.open("r", encoding="utf-8-sig", newline="") as stream:
         return list(csv.DictReader(stream, delimiter=delimiter))
 
 
-def _json_records(value: Any, context: dict[str, Any] | None = None) -> Iterable[dict[str, Any]]:
+def _json_records(
+    value: Any, context: dict[str, Any] | None = None, in_collection: bool = False
+) -> Iterable[dict[str, Any]]:
     context = context or {}
     if isinstance(value, dict):
         inherited = dict(context)
@@ -34,13 +39,15 @@ def _json_records(value: Any, context: dict[str, Any] | None = None) -> Iterable
         ):
             if key in value:
                 inherited[key] = value[key]
-        if value.get("resource_id") or value.get("id"):
+        if any(value.get(key) for key in RECORD_IDENTIFIER_KEYS):
             yield {**inherited, **value}
+        elif in_collection and not any(isinstance(item, (dict, list)) for item in value.values()):
+            yield {**inherited, **value, _UNIDENTIFIED_RECORD: True}
         for child in value.values():
             yield from _json_records(child, inherited)
     elif isinstance(value, list):
         for child in value:
-            yield from _json_records(child, context)
+            yield from _json_records(child, context, in_collection=True)
 
 
 def _decode_json_columns(record: dict[str, Any]) -> dict[str, Any]:
@@ -258,13 +265,23 @@ def read_evidence_with_status(
         meta["status"] = "error"
         meta["warning"] = warning
     enriched = []
+    unidentified_count = 0
     for record in records:
         row = _decode_json_columns(record)
+        unidentified_count += int(row.pop(_UNIDENTIFIED_RECORD, False))
         row.setdefault("system_id", manifest.get("system_id", "unknown"))
         row.setdefault("source_evidence", evidence_id)
         row.setdefault("source_captured_at", manifest.get("captured_at", ""))
         enriched.append(row)
     meta["record_count"] = len(enriched)
+    if unidentified_count and meta["status"] == "ok":
+        warning = (
+            f"{unidentified_count} JSON record(s) had no identifier key; "
+            "they were kept but cannot be linked to a subject"
+        )
+        logger.warning(warning)
+        meta["status"] = "warning"
+        meta["warning"] = warning
     return enriched, meta
 
 
