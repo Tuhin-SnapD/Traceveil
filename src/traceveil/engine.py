@@ -661,6 +661,7 @@ def run_audit(
         "schema_version": "1.0",
         "tool": {"name": "Traceveil", "version": __version__},
         "generated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "naive_timestamp_timezone": "UTC",
         "workspace": workspace.name,
         "workspace_path": str(workspace),
         "summary": {

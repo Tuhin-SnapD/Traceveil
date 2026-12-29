@@ -213,6 +213,11 @@ workspace/
     └── ...
 ```
 
+Traceveil treats timestamps without an offset as UTC when comparing audit cutoffs,
+identity validity windows and evidence times. Use `Z` or an explicit offset such as
+`+05:30` to specify the intended instant. The JSON report records this default in
+`naive_timestamp_timezone`.
+
 ### `requests.csv`
 
 | Column | Purpose |
