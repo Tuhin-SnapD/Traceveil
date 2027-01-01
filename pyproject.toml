@@ -21,6 +21,7 @@ Changelog = "https://github.com/Tuhin-SnapD/Traceveil/releases"
 Demo = "https://tuhin-snapd-traceveil.hf.space"
 
 [project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
 pdf = ["pypdf>=7.4.2"]
 ocr = ["Pillow>=12.3.0", "pytesseract>=0.3.13"]
 
