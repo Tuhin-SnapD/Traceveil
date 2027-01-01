@@ -31,6 +31,31 @@ Traceveil runs locally on Python's standard library, never executes destructive 
 
 ![Traceveil Web UI Overview](docs/traceveil-ui-overview.png)
 
+## The short version
+
+**Problem.** A deletion request gets marked complete while the same personal data is still in a replica, a search index, an export, a support attachment or a backup. A workflow status says what a system claims it did. It is not evidence of the state that remains.
+
+**Number.** The bundled corpus (`data/sample-corpus/`): **518 deletion requests** checked against **95 evidence sources** and **4,012 identity assertions** in **2.3 seconds**, on the Python standard library, with no LLM and no network. It produced **68 findings**, 21 of them data still present, and 12 requests at CRITICAL severity. Reproduce:
+
+```bash
+python tools/prepare_workspace.py
+PYTHONPATH=src python -m traceveil audit --workspace build/sample-corpus-workspace
+```
+
+**For.** Privacy engineers, DPOs and backend teams who have to answer "can we show this person's data is actually gone?" with something better than a ticket marked Done.
+
+**Demo.** [tuhin-snapd-traceveil.hf.space](https://tuhin-snapd-traceveil.hf.space), or locally with `python -m traceveil ui --workspace examples/minimal`.
+
+### Instead of
+
+| Instead of | Use it when | This is for |
+|---|---|---|
+| A privacy platform's deletion module | You need request intake, vendor chasing and attestation collection across a long vendor list | Checking evidence you already hold, offline, and scoring what still remains |
+| A spreadsheet per request | There is one system, a handful of requests, and one person doing it | Several systems, replicas, exports and backups, with an audit you can diff and repeat |
+| Each vendor's own delete API | You only need to trigger the deletion | Proving the state afterwards, including in systems that have no API |
+
+---
+
 ## Why Traceveil?
 
 A deletion job can succeed in one service while a replica, search index, export, support attachment, backup, or enabled sync still contains the same personal data. A workflow status is a claim about work performed; it is not proof of the resulting state. Traceveil separates claims from evidence by recording what each source says, when that source was captured, which exact identifier linked it to a subject, and what the configured policy requires.
