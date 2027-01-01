@@ -23,7 +23,6 @@ A deletion request gets marked complete while the same personal data is still in
 
 [Try the live demo in your browser](https://tuhin-snapd-traceveil.hf.space)
 
-**Find the data that deletion workflows miss.**
 
 Traceveil is a local, evidence-first toolkit and interactive audit console for auditing personal-data deletion across distributed systems. It links each request to trusted current and historical identifiers, evaluates supplied evidence as of a point-in-time cutoff, applies category-specific retention policies, scores residual risk, and produces reviewable reports with findings, proposed remediations, verification checks, and uncertainty notes.
 
@@ -35,7 +34,9 @@ Traceveil runs locally on Python's standard library, never executes destructive 
 
 ## The short version
 
-**Number.** The bundled corpus (`data/sample-corpus/`): **518 deletion requests** checked against **95 evidence sources** and **4,012 identity assertions** in **about 2 seconds** (median 1.97 s over five runs, Python 3.10.12, after `python tools/prepare_workspace.py`), on the Python standard library, with no LLM and no network. It produced **68 findings**, 21 of them data still present, and 12 requests at CRITICAL severity. Reproduce:
+**Number.** The bundled corpus (`data/sample-corpus/`): **518 deletion requests** checked against **95 evidence sources** and **4,012 identity assertions**, audited in **about 2 seconds on Python 3.10** on the standard library, with no LLM and no network. It produced **68 findings**, 21 of them data still present, and 12 requests at CRITICAL severity.
+
+Reproduce line for that timing: five consecutive runs of the command below on the prepared corpus, Python 3.10.12, took 1.955 s to 1.976 s, median 1.965 s. The corpus size and the determinism are the claims; the seconds are one machine's.
 
 ```bash
 python tools/prepare_workspace.py
