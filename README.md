@@ -15,8 +15,8 @@ python_version: "3.12"
 # Traceveil
 
 [![CI](https://github.com/Tuhin-SnapD/Traceveil/actions/workflows/central-ci.yml/badge.svg)](https://github.com/Tuhin-SnapD/Traceveil/actions/workflows/central-ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/Tuhin-SnapD/Traceveil/blob/main/LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://github.com/Tuhin-SnapD/Traceveil/blob/main/pyproject.toml)
 [![Live demo](https://img.shields.io/badge/demo-live%20on%20Hugging%20Face-yellow.svg)](https://tuhin-snapd-traceveil.hf.space)
 
 [Try the live demo in your browser](https://tuhin-snapd-traceveil.hf.space)
@@ -29,7 +29,7 @@ Traceveil runs locally on Python's standard library, never executes destructive 
 
 > **Status:** the audit engine, CLI, local web console and JSON/CSV/HTML exports are implemented and covered by end-to-end tests. PDF and OCR readers are optional extras (`pip install -e ".[pdf,ocr]"`). Known limits are in [Trust boundaries and limitations](#trust-boundaries-and-limitations).
 
-![Traceveil Web UI Overview](docs/traceveil-ui-overview.png)
+![Traceveil Web UI Overview](https://raw.githubusercontent.com/Tuhin-SnapD/Traceveil/main/docs/traceveil-ui-overview.png)
 
 ## The short version
 
@@ -335,4 +335,4 @@ The project has no required third-party runtime dependencies. Keep personal work
 
 ## License
 
-MIT. See [`LICENSE`](LICENSE).
+MIT. See [`LICENSE`](https://github.com/Tuhin-SnapD/Traceveil/blob/main/LICENSE).
