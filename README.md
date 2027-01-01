@@ -93,6 +93,13 @@ The engine records why each resource matched, which source described its state, 
 Python 3.10 or newer is required.
 
 ```bash
+pip install traceveil-audit
+traceveil validate --workspace examples/minimal
+```
+
+To work on Traceveil itself, from a clone:
+
+```bash
 python -m venv .venv
 ```
 
