@@ -14,6 +14,8 @@ python_version: "3.12"
 
 # Traceveil
 
+A deletion request gets marked complete while the same personal data is still in a replica, a search index, an export, a support attachment or a backup. A workflow status says what a system claims it did. It is not evidence of the state that remains.
+
 [![CI](https://github.com/Tuhin-SnapD/Traceveil/actions/workflows/central-ci.yml/badge.svg)](https://github.com/Tuhin-SnapD/Traceveil/actions/workflows/central-ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/Tuhin-SnapD/Traceveil/blob/main/LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://github.com/Tuhin-SnapD/Traceveil/blob/main/pyproject.toml)
@@ -33,9 +35,7 @@ Traceveil runs locally on Python's standard library, never executes destructive 
 
 ## The short version
 
-**Problem.** A deletion request gets marked complete while the same personal data is still in a replica, a search index, an export, a support attachment or a backup. A workflow status says what a system claims it did. It is not evidence of the state that remains.
-
-**Number.** The bundled corpus (`data/sample-corpus/`): **518 deletion requests** checked against **95 evidence sources** and **4,012 identity assertions** in **2.3 seconds**, on the Python standard library, with no LLM and no network. It produced **68 findings**, 21 of them data still present, and 12 requests at CRITICAL severity. Reproduce:
+**Number.** The bundled corpus (`data/sample-corpus/`): **518 deletion requests** checked against **95 evidence sources** and **4,012 identity assertions** in **about 2 seconds** (median 1.97 s over five runs, Python 3.10.12, after `python tools/prepare_workspace.py`), on the Python standard library, with no LLM and no network. It produced **68 findings**, 21 of them data still present, and 12 requests at CRITICAL severity. Reproduce:
 
 ```bash
 python tools/prepare_workspace.py
